@@ -1,0 +1,153 @@
+import type { AppData, HHMM } from '../model/types';
+import { agenda, lastActivity, liveTasks, sphereOf } from './agenda';
+import { addDays, at, daysBetween, toISO } from './dates';
+import { doneOn, taskDates } from './recurrence';
+
+export type NotificationKind = 'task' | 'morning' | 'evening' | 'nudge' | 'deadline';
+
+export interface PlannedNotification {
+  id: string;
+  kind: NotificationKind;
+  date: Date;
+  title: string;
+  body: string;
+  /** Task or goal the notification is about, to open it on tap. */
+  ref: { taskId?: string; goalId?: string };
+}
+
+export interface PlanOptions {
+  /** How many days ahead to plan. The app replans on every change and every launch. */
+  days: number;
+  /** iOS keeps at most 64 pending local notifications; leave room. */
+  max: number;
+}
+
+const DEFAULTS: PlanOptions = { days: 7, max: 60 };
+
+const shift = (t: HHMM, minutes: number): HHMM => {
+  const [h, m] = t.split(':').map(Number);
+  const total = Math.min(23 * 60 + 59, Math.max(0, h * 60 + m + minutes));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
+const list = (titles: string[], limit = 4) =>
+  titles.slice(0, limit).join(' · ') + (titles.length > limit ? ` и ещё ${titles.length - limit}` : '');
+
+/**
+ * Every local notification for the next `days` days, soonest first, capped at `max`.
+ * Pure: the same data and `now` always give the same plan, so it is safe to cancel-all and reschedule.
+ */
+export function planNotifications(data: AppData, now: Date, opts: Partial<PlanOptions> = {}): PlannedNotification[] {
+  const { days, max } = { ...DEFAULTS, ...opts };
+  const today = toISO(now);
+  const last = addDays(today, days - 1);
+  const out: PlannedNotification[] = [];
+  const push = (n: PlannedNotification) => {
+    if (n.date.getTime() > now.getTime()) out.push(n);
+  };
+  const { settings } = data;
+
+  // 1. Tasks at their own times
+  for (const t of liveTasks(data)) {
+    if (!t.times.length || !t.date) continue;
+    // a one-off that is already overdue is not rung again; it shows up in the digests instead
+    const dates = t.repeat ? taskDates(t, today, last) : !t.done && t.date >= today && t.date <= last ? [t.date] : [];
+    const s = sphereOf(data, t.sphereId);
+    const goal = t.goalId ? data.goals.find((g) => g.id === t.goalId) : null;
+    for (const day of dates) {
+      if (doneOn(t, day)) continue;
+      for (const time of t.times) {
+        push({
+          id: `task:${t.id}:${day}:${time}`,
+          kind: 'task',
+          date: at(day, time),
+          title: `${s.emoji} ${t.title}`,
+          body: goal ? `Шаг к цели «${goal.title}»` : s.name,
+          ref: { taskId: t.id, goalId: goal?.id },
+        });
+      }
+    }
+  }
+
+  // 2. Morning plan and evening check, per day
+  for (let i = 0; i < days; i++) {
+    const day = addDays(today, i);
+    const items = agenda(data, day, today);
+    const open = items.filter((x) => !x.done);
+    const overdue = open.filter((x) => x.overdue).length;
+
+    if (settings.morningOn) {
+      const deadlines = data.goals.filter((g) => !g.doneAt && g.deadline === day);
+      const pinned = data.goals.find((g) => g.pinned && !g.doneAt);
+      const titles = open.map((x) => (x.time ? `${x.time} ${x.task.title}` : x.task.title));
+      push({
+        id: `morning:${day}`,
+        kind: 'morning',
+        date: at(day, settings.morningTime),
+        title: open.length ? `Доброе утро! На сегодня дел: ${open.length}` : 'Доброе утро!',
+        body: [
+          deadlines.length ? `Сегодня срок: ${deadlines.map((g) => g.title).join(', ')}.` : '',
+          open.length ? list(titles) : pinned ? `Свободный день. Один шаг к цели «${pinned.title}»?` : 'Дел на сегодня нет. Загляни в цели.',
+          overdue ? `Перенесено со вчера: ${overdue}.` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        ref: {},
+      });
+    }
+
+    // evening for future days assumes nothing gets done; marking something done replans and drops it
+    if (settings.eveningOn && open.length) {
+      push({
+        id: `evening:${day}`,
+        kind: 'evening',
+        date: at(day, settings.eveningTime),
+        title: `Не отмечено за сегодня: ${open.length}`,
+        body: `${list(open.map((x) => x.task.title), 3)}. Отметь сделанное или перенеси на завтра.`,
+        ref: {},
+      });
+    }
+  }
+
+  // 3. Goal nudges ("давно не было шагов") and deadline warnings
+  const nudgeTime = settings.morningOn ? shift(settings.morningTime, 15) : '12:00';
+  for (const g of data.goals) {
+    if (g.doneAt) continue;
+    const s = sphereOf(data, g.sphereId);
+
+    if (settings.nudgesOn && g.nudgeDays && g.nudgeDays > 0) {
+      const lastDay = lastActivity(data, g);
+      let due = addDays(lastDay, g.nudgeDays);
+      if (due < today) due = today;
+      for (let day = due; day <= last; day = addDays(day, g.nudgeDays)) {
+        const idle = daysBetween(lastDay, day);
+        push({
+          id: `nudge:${g.id}:${day}`,
+          kind: 'nudge',
+          date: at(day, nudgeTime),
+          title: `${s.emoji} Как там «${g.title}»?`,
+          body: `${idle} дн. без шагов к цели. Что одно маленькое дело можно сделать сегодня?`,
+          ref: { goalId: g.id },
+        });
+      }
+    }
+
+    if (g.deadline) {
+      for (const before of [7, 1, 0]) {
+        const day = addDays(g.deadline, -before);
+        if (day < today || day > last) continue;
+        push({
+          id: `deadline:${g.id}:${before}`,
+          kind: 'deadline',
+          date: at(day, '10:00'),
+          title: before === 0 ? `${s.emoji} Сегодня срок цели` : `${s.emoji} До срока цели ${before === 1 ? 'один день' : 'неделя'}`,
+          body: `«${g.title}». Посмотри, что осталось сделать.`,
+          ref: { goalId: g.id },
+        });
+      }
+    }
+  }
+
+  return out.sort((a, b) => a.date.getTime() - b.date.getTime() || a.id.localeCompare(b.id)).slice(0, max);
+}
+

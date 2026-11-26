@@ -1,0 +1,179 @@
+import { emptyData } from '../model/defaults';
+import type { AppData, Goal, Task } from '../model/types';
+import { addMonths, toISO } from './dates';
+import { agenda, nextStep } from './agenda';
+import { nextAfter, occurrences, repeatLabel } from './recurrence';
+import { planNotifications } from './schedule';
+import { buildSnapshot } from './widget';
+import { addTask, toggleDone } from '../store/actions';
+
+const goal = (p: Partial<Goal> = {}): Goal => ({
+  id: 'g1',
+  sphereId: 'instagram',
+  title: 'Запустить Инстаграм',
+  note: '',
+  deadline: null,
+  pinned: true,
+  nudgeDays: null,
+  createdAt: '2026-11-20',
+  doneAt: null,
+  ...p,
+});
+
+const task = (p: Partial<Task> = {}): Task => ({
+  id: 't1',
+  sphereId: 'instagram',
+  goalId: 'g1',
+  title: 'Снять 3 рилса',
+  date: '2026-11-26',
+  times: [],
+  repeat: null,
+  done: false,
+  doneLog: [],
+  createdAt: '2026-11-20',
+  ...p,
+});
+
+const data = (goals: Goal[], tasks: Task[], settings: Partial<AppData['settings']> = {}): AppData => {
+  const d = emptyData();
+  return { ...d, goals, tasks, settings: { ...d.settings, ...settings } };
+};
+
+// Thursday 26 Nov 2026, 07:00 local
+const NOW = new Date(2026, 10, 26, 7, 0);
+
+describe('recurrence', () => {
+  it('daily, weekly, every 2 weeks on weekdays', () => {
+    expect(occurrences({ n: 1, u: 'd' }, '2026-11-24', '2026-11-26', '2026-11-28')).toEqual(['2026-11-26', '2026-11-27', '2026-11-28']);
+    expect(occurrences({ n: 1, u: 'w' }, '2026-11-02', '2026-11-20', '2026-12-10')).toEqual(['2026-11-23', '2026-11-30', '2026-12-07']);
+    // every 2 weeks on Mon(1) and Wed(3), anchored on Mon 23 Nov
+    expect(occurrences({ n: 2, u: 'w', weekdays: [1, 3] }, '2026-11-23', '2026-11-23', '2026-12-09')).toEqual([
+      '2026-11-23',
+      '2026-11-25',
+      '2026-12-07',
+      '2026-12-09',
+    ]);
+  });
+
+  it('monthly on the 31st keeps the last day and does not drift', () => {
+    expect(occurrences({ n: 1, u: 'm' }, '2026-01-31', '2026-01-01', '2026-04-30')).toEqual(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
+    expect(addMonths('2028-01-31', 1)).toBe('2028-02-29');
+  });
+
+  it('next after', () => {
+    expect(nextAfter({ n: 3, u: 'd' }, '2026-11-20', '2026-11-26')).toBe('2026-11-29');
+    expect(nextAfter({ n: 1, u: 'y' }, '2025-03-08', '2026-11-26')).toBe('2027-03-08');
+  });
+
+  it('labels', () => {
+    expect(repeatLabel({ n: 1, u: 'd' })).toBe('каждый день');
+    expect(repeatLabel({ n: 1, u: 'w' })).toBe('каждую неделю');
+    expect(repeatLabel({ n: 2, u: 'w', weekdays: [3, 1] })).toBe('каждые 2 нед.: пн, ср');
+  });
+});
+
+describe('agenda', () => {
+  it('rolls an overdue one-off onto today only, repeating tasks per day', () => {
+    const d = data([goal()], [task({ date: '2026-11-24' }), task({ id: 't2', title: 'Вода', goalId: null, sphereId: 'health', repeat: { n: 1, u: 'd' }, date: '2026-11-01' })]);
+    const today = agenda(d, '2026-11-26', '2026-11-26');
+    expect(today.map((x) => [x.task.title, x.overdue])).toEqual([
+      ['Вода', false],
+      ['Снять 3 рилса', true],
+    ]);
+    expect(agenda(d, '2026-11-27', '2026-11-26').map((x) => x.task.title)).toEqual(['Вода']);
+  });
+
+  it('hides tasks of finished goals', () => {
+    const d = data([goal({ doneAt: '2026-11-25' })], [task()]);
+    expect(agenda(d, '2026-11-26', '2026-11-26')).toEqual([]);
+  });
+
+  it('done toggling logs the day', () => {
+    let d = data([goal()], [task({ repeat: { n: 1, u: 'd' }, date: '2026-11-01' })]);
+    d = toggleDone(d, 't1', '2026-11-26');
+    expect(d.tasks[0].doneLog).toEqual(['2026-11-26']);
+    expect(agenda(d, '2026-11-26', '2026-11-26')[0].done).toBe(true);
+    expect(agenda(d, '2026-11-27', '2026-11-26')[0].done).toBe(false);
+    d = toggleDone(d, 't1', '2026-11-26');
+    expect(d.tasks[0].doneLog).toEqual([]);
+  });
+
+  it('next step is the soonest undone one', () => {
+    const d = data([goal()], [task({ id: 'a', title: 'Позже', date: '2026-12-10' }), task({ id: 'b', title: 'Скоро', date: '2026-11-28' }), task({ id: 'c', title: 'Готово', date: '2026-11-25', done: true })]);
+    expect(nextStep(d, 'g1', '2026-11-26')?.title).toBe('Скоро');
+  });
+});
+
+describe('planNotifications', () => {
+  it('rings tasks at their times, skips past times and done days', () => {
+    const d = data(
+      [goal()],
+      [
+        task({ times: ['06:00', '18:00'] }), // 06:00 already passed
+        task({ id: 'w', title: 'Вода', goalId: null, sphereId: 'health', repeat: { n: 1, u: 'd' }, date: '2026-11-01', times: ['12:00'], doneLog: ['2026-11-27'] }),
+      ],
+      { morningOn: false, eveningOn: false },
+    );
+    const plan = planNotifications(d, NOW, { days: 3 });
+    expect(plan.map((n) => n.id)).toEqual(['task:w:2026-11-26:12:00', 'task:t1:2026-11-26:18:00', 'task:w:2026-11-28:12:00']);
+    expect(plan[1].title).toBe('📸 Снять 3 рилса');
+    expect(plan[1].body).toBe('Шаг к цели «Запустить Инстаграм»');
+  });
+
+  it('morning digest lists the day, evening only when something is open', () => {
+    const d = data([goal({ deadline: '2026-11-26' })], [task({ times: ['10:00'] })]);
+    const plan = planNotifications(d, NOW, { days: 2 });
+    const morning = plan.find((n) => n.id === 'morning:2026-11-26')!;
+    expect(morning.title).toBe('Доброе утро! На сегодня дел: 1');
+    expect(morning.body).toContain('Сегодня срок: Запустить Инстаграм.');
+    expect(morning.body).toContain('10:00 Снять 3 рилса');
+    expect(plan.some((n) => n.id === 'evening:2026-11-26')).toBe(true);
+    // tomorrow nothing is open: free-day morning, no evening
+    expect(plan.find((n) => n.id === 'morning:2026-11-27')!.body).toContain('Свободный день');
+    expect(plan.some((n) => n.id === 'evening:2026-11-27')).toBe(false);
+  });
+
+  it('nudges an idle goal and repeats the nudge every N days', () => {
+    const d = data([goal({ nudgeDays: 3, createdAt: '2026-11-10' })], [task({ date: null, doneLog: [] })], { eveningOn: false });
+    const nudges = planNotifications(d, NOW, { days: 7 }).filter((n) => n.kind === 'nudge');
+    expect(nudges.map((n) => n.id)).toEqual(['nudge:g1:2026-11-26', 'nudge:g1:2026-11-29', 'nudge:g1:2026-12-02']);
+    expect(nudges[0].date).toEqual(new Date(2026, 10, 26, 8, 45));
+    expect(nudges[0].body).toContain('16 дн.');
+  });
+
+  it('recent activity postpones the nudge', () => {
+    const d = data([goal({ nudgeDays: 5 })], [task({ done: true, doneLog: ['2026-11-25'] })]);
+    const nudges = planNotifications(d, NOW, { days: 7 }).filter((n) => n.kind === 'nudge');
+    expect(nudges.map((n) => n.id)).toEqual(['nudge:g1:2026-11-30']);
+  });
+
+  it('warns a week and a day before a deadline', () => {
+    const d = data([goal({ deadline: '2026-12-03' })], []);
+    const ids = planNotifications(d, NOW, { days: 14 }).filter((n) => n.kind === 'deadline').map((n) => n.id);
+    expect(ids).toEqual(['deadline:g1:7', 'deadline:g1:1', 'deadline:g1:0']);
+  });
+
+  it('caps the plan for the iOS 64 limit, soonest first', () => {
+    let d = data([], []);
+    for (let i = 0; i < 10; i++) {
+      d = addTask(d, { sphereId: 'health', goalId: null, title: `Вода ${i}`, date: '2026-11-01', times: ['09:00', '11:00', '13:00'], repeat: { n: 1, u: 'd' } }, '2026-11-01');
+    }
+    const plan = planNotifications(d, NOW, { days: 7, max: 60 });
+    expect(plan).toHaveLength(60);
+    for (let i = 1; i < plan.length; i++) expect(plan[i].date.getTime()).toBeGreaterThanOrEqual(plan[i - 1].date.getTime());
+  });
+});
+
+describe('widget snapshot', () => {
+  it('pins goals as stickies with progress and next step, and has 7 days of tasks', () => {
+    const d = data([goal({ note: 'Каждый день по шагу' }), goal({ id: 'g2', pinned: false, title: 'Скрытая' })], [task(), task({ id: 't2', title: 'Шапка профиля', done: true, doneLog: ['2026-11-26'] })]);
+    const s = buildSnapshot(d, toISO(NOW), NOW);
+    expect(s.stickies).toHaveLength(1);
+    expect(s.stickies[0]).toMatchObject({ title: 'Запустить Инстаграм', note: 'Каждый день по шагу', emoji: '📸', next: 'Снять 3 рилса', done: 1, total: 2 });
+    expect(s.days).toHaveLength(7);
+    expect(s.days[0].items.map((x) => [x.title, x.done])).toEqual([
+      ['Снять 3 рилса', false],
+      ['Шапка профиля', true],
+    ]);
+  });
+});
