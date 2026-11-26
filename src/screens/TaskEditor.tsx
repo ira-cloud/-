@@ -1,0 +1,196 @@
+import React, { useEffect, useState } from 'react';
+import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import type { HHMM, Repeat, Task } from '../model/types';
+import { addDays, WEEKDAY_SHORT } from '../engine/dates';
+import { repeatLabel } from '../engine/recurrence';
+import { addTask, deleteTask, updateTask } from '../store/actions';
+import { useStore } from '../store/Store';
+import { Button, C, Chip, Chips, DatePick, Field, Input, Row, Sheet, T, TimePick } from '../ui/kit';
+
+export interface TaskDraft {
+  task?: Task;
+  sphereId?: string;
+  goalId?: string | null;
+  date?: string | null;
+}
+
+const REPEATS: { label: string; r: Repeat | null }[] = [
+  { label: 'Не повторять', r: null },
+  { label: 'Каждый день', r: { n: 1, u: 'd' } },
+  { label: 'По будням', r: { n: 1, u: 'w', weekdays: [1, 2, 3, 4, 5] } },
+  { label: 'Каждую неделю', r: { n: 1, u: 'w' } },
+  { label: 'Каждые 2 недели', r: { n: 2, u: 'w' } },
+  { label: 'Каждый месяц', r: { n: 1, u: 'm' } },
+  { label: 'Каждый год', r: { n: 1, u: 'y' } },
+];
+
+const sameRepeat = (a: Repeat | null, b: Repeat | null) => JSON.stringify(a) === JSON.stringify(b);
+
+/** "каждые 2 часа с 9 до 21" */
+const everyHours = (n: number, from: number, to: number): HHMM[] => {
+  const out: HHMM[] = [];
+  for (let h = from; h <= to; h += n) out.push(`${String(h).padStart(2, '0')}:00`);
+  return out;
+};
+
+export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClose: () => void }) {
+  const { data, today, update } = useStore();
+  const editing = draft?.task;
+  const [title, setTitle] = useState('');
+  const [sphereId, setSphereId] = useState('');
+  const [goalId, setGoalId] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(today);
+  const [times, setTimes] = useState<HHMM[]>([]);
+  const [repeat, setRepeat] = useState<Repeat | null>(null);
+  const [newTime, setNewTime] = useState<HHMM>('09:00');
+
+  useEffect(() => {
+    if (!draft) return;
+    const t = draft.task;
+    const goal = data.goals.find((g) => g.id === (t?.goalId ?? draft.goalId));
+    setTitle(t?.title ?? '');
+    setSphereId(t?.sphereId ?? goal?.sphereId ?? draft.sphereId ?? data.spheres[0]?.id ?? '');
+    setGoalId(t ? t.goalId : draft.goalId ?? null);
+    setDate(t ? t.date : draft.date === undefined ? today : draft.date);
+    setTimes(t?.times ?? []);
+    setRepeat(t?.repeat ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
+  const goals = data.goals.filter((g) => g.sphereId === sphereId && !g.doneAt);
+  const canSave = title.trim().length > 0 && !!sphereId && (!repeat || !!date);
+
+  const save = () => {
+    const fields = { title: title.trim(), sphereId, goalId, date: repeat && !date ? today : date, times: [...new Set(times)].sort(), repeat };
+    update((d) => (editing ? updateTask(d, editing.id, fields) : addTask(d, fields, today)));
+    onClose();
+  };
+
+  const remove = () =>
+    Alert.alert('Удалить дело?', editing?.title, [
+      { text: 'Отмена', style: 'cancel' },
+      {
+        text: 'Удалить',
+        style: 'destructive',
+        onPress: () => {
+          update((d) => deleteTask(d, editing!.id));
+          onClose();
+        },
+      },
+    ]);
+
+  const toggleWeekday = (wd: number) => {
+    const base = repeat ?? { n: 1, u: 'w' as const };
+    const cur = new Set(base.weekdays ?? []);
+    cur.has(wd) ? cur.delete(wd) : cur.add(wd);
+    setRepeat({ n: base.u === 'w' ? base.n : 1, u: 'w', weekdays: [...cur].sort() });
+  };
+
+  return (
+    <Sheet visible={!!draft} title={editing ? 'Дело' : 'Новое дело'} onClose={onClose} onSave={save} canSave={canSave}>
+      <Field label="Что сделать">
+        <Input value={title} onChangeText={setTitle} placeholder="Например: снять 3 рилса" autoFocus={!editing} returnKeyType="done" />
+      </Field>
+
+      <Field label="Сфера">
+        <Chips>
+          {data.spheres
+            .slice()
+            .sort((a, b) => a.order - b.order)
+            .map((s) => (
+              <Chip
+                key={s.id}
+                label={`${s.emoji} ${s.name}`}
+                color={s.color}
+                active={s.id === sphereId}
+                onPress={() => {
+                  setSphereId(s.id);
+                  if (goalId && data.goals.find((g) => g.id === goalId)?.sphereId !== s.id) setGoalId(null);
+                }}
+              />
+            ))}
+        </Chips>
+      </Field>
+
+      {goals.length ? (
+        <Field label="Цель (шаг к ней)">
+          <Chips>
+            <Chip label="Без цели" active={!goalId} onPress={() => setGoalId(null)} />
+            {goals.map((g) => (
+              <Chip key={g.id} label={g.title} active={g.id === goalId} onPress={() => setGoalId(g.id)} />
+            ))}
+          </Chips>
+        </Field>
+      ) : null}
+
+      <Field label="Когда">
+        <Chips>
+          <Chip label="Сегодня" active={date === today} onPress={() => setDate(today)} />
+          <Chip label="Завтра" active={date === addDays(today, 1)} onPress={() => setDate(addDays(today, 1))} />
+          <Chip label="Когда-нибудь" active={!date} onPress={() => { setDate(null); setRepeat(null); setTimes([]); }} />
+        </Chips>
+        {date ? (
+          <Row>
+            <Text style={[T.small, { marginRight: 8 }]}>{repeat ? 'Начиная с' : 'Дата'}</Text>
+            <DatePick value={date} onChange={setDate} />
+          </Row>
+        ) : null}
+      </Field>
+
+      {date ? (
+        <>
+          <Field label="Повтор">
+            <Chips>
+              {REPEATS.map((x) => (
+                <Chip key={x.label} label={x.label} active={sameRepeat(x.r, repeat)} onPress={() => setRepeat(x.r)} />
+              ))}
+            </Chips>
+            <Text style={[T.small, { marginVertical: 6 }]}>Или по дням недели:</Text>
+            <Chips>
+              {[1, 2, 3, 4, 5, 6, 0].map((wd) => (
+                <Chip key={wd} label={WEEKDAY_SHORT[wd]} active={!!repeat?.weekdays?.includes(wd)} onPress={() => toggleWeekday(wd)} />
+              ))}
+            </Chips>
+            {repeat ? <Text style={[T.small, { color: C.ink }]}>Повторяется {repeatLabel(repeat)}</Text> : null}
+          </Field>
+
+          <Field label="Напомнить">
+            <Chips>
+              {times.map((t) => (
+                <Chip key={t} label={`${t}  ✕`} active onPress={() => setTimes(times.filter((x) => x !== t))} />
+              ))}
+            </Chips>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <TimePick value={newTime} onChange={setNewTime} />
+              <Pressable onPress={() => setTimes([...new Set([...times, newTime])].sort())} style={{ marginLeft: 12, paddingVertical: 8 }}>
+                <Text style={{ color: C.accent, fontWeight: '700' }}>+ добавить время</Text>
+              </Pressable>
+            </Row>
+            <Pressable onPress={() => setTimes(everyHours(2, 9, 21))} style={{ paddingVertical: 8 }}>
+              <Text style={{ color: C.accent }}>Каждые 2 часа с 9 до 21 (например, вода)</Text>
+            </Pressable>
+            {!times.length ? <Text style={T.small}>Без времени дело попадёт в утреннюю сводку и вечернюю проверку.</Text> : null}
+          </Field>
+        </>
+      ) : null}
+
+      {editing ? (
+        <View style={{ marginTop: 12 }}>
+          {!editing.repeat ? (
+            <Row style={{ justifyContent: 'space-between', marginBottom: 16 }}>
+              <Text style={T.body}>Сделано</Text>
+              <Switch
+                value={editing.done}
+                onValueChange={(v) => {
+                  update((d) => updateTask(d, editing.id, { done: v, doneLog: v ? [...editing.doneLog, today].sort() : editing.doneLog.slice(0, -1) }));
+                  onClose();
+                }}
+              />
+            </Row>
+          ) : null}
+          <Button title="Удалить дело" kind="danger" onPress={remove} />
+        </View>
+      ) : null}
+    </Sheet>
+  );
+}
