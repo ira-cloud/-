@@ -68,7 +68,7 @@ function Main() {
       if (url.startsWith('skr://call') && phone) {
         Linking.openURL(`tel:${decodeURIComponent(phone).replace(/[^+\d]/g, '')}`).catch(() => {});
       }
-      setTab('today');
+      setTab(url.startsWith('skr://personal') ? 'personal' : 'today');
       setGoalId(null);
     };
     Linking.getInitialURL().then(handle);

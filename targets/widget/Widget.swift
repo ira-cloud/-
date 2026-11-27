@@ -50,10 +50,54 @@ struct Mark: Codable {
   let done: Bool
 }
 
+struct PathPoint: Codable, Hashable {
+  let date: String
+  let pct: Double
+}
+
+struct PathMark: Codable, Hashable {
+  let pos: Double
+  let done: Bool
+}
+
+struct GoalPathData: Codable, Identifiable {
+  let id: String
+  let title: String
+  let emoji: String
+  let accent: String
+  let pct: Double
+  let plan: Double
+  let hasPlan: Bool
+  let status: String
+  let statusLabel: String
+  let aLabel: String
+  let bLabel: String
+  let nowLabel: String
+  let start: String
+  let end: String
+  let forecast: String
+  let fact: [PathPoint]
+  let marks: [PathMark]
+}
+
+struct WheelSphere: Codable, Hashable {
+  let short: String
+  let score: Int
+  let color: String
+  let soft: String
+}
+
+struct WheelData: Codable {
+  let avg: Double
+  let spheres: [WheelSphere]
+}
+
 struct Snapshot: Codable {
   let updatedAt: String
   let stickies: [StickyNote]
   var days: [DayList]
+  var paths: [GoalPathData]? = nil
+  var wheel: WheelData? = nil
 
   static let empty = Snapshot(updatedAt: "", stickies: [], days: [])
 
@@ -132,7 +176,29 @@ struct Snapshot: Codable {
           item("d", "Купить флостерон", "", nil, "💚", "low"),
           item("e", "Йога", "", "07:00", "🌿", "normal", done: true),
         ])
-      ]
+      ],
+      paths: [
+        GoalPathData(
+          id: "1", title: "Запустить Инстаграм", emoji: "📸", accent: "#E1306C", pct: 30, plan: 31, hasPlan: true, status: "ok",
+          statusLabel: "Идём по плану", aLabel: "5 000", bLabel: "20 000", nowLabel: "9 500 подписчиков",
+          start: "2026-10-01", end: "2027-03-31", forecast: "2027-04-06",
+          fact: [PathPoint(date: "2026-10-01", pct: 0), PathPoint(date: "2026-11-01", pct: 20), PathPoint(date: today, pct: 30)],
+          marks: [PathMark(pos: 25, done: true), PathMark(pos: 50, done: false), PathMark(pos: 75, done: false), PathMark(pos: 100, done: false)]),
+        GoalPathData(
+          id: "2", title: "Проект дома", emoji: "🏡", accent: "#8D6E63", pct: 25, plan: 40, hasPlan: true, status: "late",
+          statusLabel: "Отстаём", aLabel: "старт", bLabel: "4 шага", nowLabel: "1 из 4",
+          start: "2026-10-15", end: "2027-01-31", forecast: "",
+          fact: [PathPoint(date: "2026-10-15", pct: 0), PathPoint(date: today, pct: 25)],
+          marks: [PathMark(pos: 25, done: true), PathMark(pos: 50, done: false), PathMark(pos: 75, done: false), PathMark(pos: 100, done: false)]),
+      ],
+      wheel: WheelData(avg: 5.8, spheres: [
+        WheelSphere(short: "Здоровье", score: 6, color: "#d9822b", soft: "#fbe6cf"), WheelSphere(short: "Отдых", score: 4, color: "#d9822b", soft: "#fbe6cf"),
+        WheelSphere(short: "Рост", score: 5, color: "#d9822b", soft: "#fbe6cf"), WheelSphere(short: "Цели", score: 8, color: "#3c8f4c", soft: "#d8eed8"),
+        WheelSphere(short: "Партнёры", score: 7, color: "#3c8f4c", soft: "#d8eed8"), WheelSphere(short: "Обучение", score: 6, color: "#3c8f4c", soft: "#d8eed8"),
+        WheelSphere(short: "Бюджет", score: 7, color: "#3473c9", soft: "#d8e6f8"), WheelSphere(short: "Накопления", score: 5, color: "#3473c9", soft: "#d8e6f8"),
+        WheelSphere(short: "Инвестиции", score: 4, color: "#3473c9", soft: "#d8e6f8"), WheelSphere(short: "Любовь", score: 6, color: "#c9405f", soft: "#f8d9e1"),
+        WheelSphere(short: "Семья", score: 7, color: "#c9405f", soft: "#f8d9e1"), WheelSphere(short: "Друзья", score: 3, color: "#c9405f", soft: "#f8d9e1"),
+      ])
     )
   }()
 }
@@ -537,11 +603,265 @@ struct LockWidget: Widget {
   }
 }
 
+// MARK: - "Путь к цели": point A → B with "Вы здесь", plan vs fact chart
+
+func isoDate(_ s: String) -> Date? {
+  let f = DateFormatter()
+  f.locale = Locale(identifier: "en_US_POSIX")
+  f.timeZone = .current
+  f.dateFormat = "yyyy-MM-dd"
+  return f.date(from: s)
+}
+
+func statusColor(_ s: String) -> Color {
+  switch s {
+  case "ok", "done": return Color(hex: "#3c8f4c")
+  case "behind": return Color(hex: "#C98A12")
+  case "late": return hot
+  default: return muted
+  }
+}
+
+struct TrackView: View {
+  let p: GoalPathData
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 4) {
+        Text("\(p.emoji) \(p.title)").font(.system(size: 13, weight: .heavy)).foregroundColor(ink).lineLimit(1)
+        Spacer(minLength: 4)
+        Text(p.statusLabel).font(.system(size: 10, weight: .bold)).foregroundColor(statusColor(p.status))
+      }
+      GeometryReader { geo in
+        let w = geo.size.width
+        let x = { (v: Double) in 7 + (w - 14) * CGFloat(min(100, max(0, v))) / 100 }
+        ZStack(alignment: .leading) {
+          Capsule().fill(Color(hex: "#ECE4D8")).frame(height: 6).offset(x: 0, y: 0)
+          Capsule().fill(Color(hex: p.accent)).frame(width: max(6, x(p.pct)), height: 6)
+          ForEach(Array(p.marks.enumerated()), id: \.offset) { _, m in
+            Circle().fill(m.done ? Color(hex: p.accent) : paper).overlay(Circle().stroke(m.done ? Color(hex: p.accent) : muted, lineWidth: 1))
+              .frame(width: 6, height: 6).position(x: x(m.pos), y: geo.size.height / 2)
+          }
+          if p.hasPlan {
+            Rectangle().fill(ink).frame(width: 2, height: 14).position(x: x(p.plan), y: geo.size.height / 2)
+          }
+          Circle().fill(Color(hex: p.accent)).overlay(Circle().stroke(Color.white, lineWidth: 2))
+            .frame(width: 14, height: 14).position(x: x(p.pct), y: geo.size.height / 2)
+        }
+      }
+      .frame(height: 16)
+      HStack {
+        Text("А · \(p.aLabel)").lineLimit(1)
+        Spacer(minLength: 4)
+        Text("Вы здесь: \(p.nowLabel)").fontWeight(.bold).foregroundColor(ink).lineLimit(1)
+        Spacer(minLength: 4)
+        Text("Б · \(p.bLabel)").lineLimit(1)
+      }
+      .font(.system(size: 10))
+      .foregroundColor(muted)
+    }
+  }
+}
+
+struct BurnUpView: View {
+  let p: GoalPathData
+  let today: Date
+
+  var body: some View {
+    GeometryReader { geo in
+      let w = geo.size.width, h = geo.size.height
+      let ml: CGFloat = 26, mr: CGFloat = 46, mt: CGFloat = 12, mb: CGFloat = 14
+      let s = isoDate(p.start) ?? today
+      let e0 = isoDate(p.end) ?? today
+      let fc = isoDate(p.forecast)
+      let e = max(e0, fc ?? e0)
+      let span = max(1, e.timeIntervalSince(s))
+      let X = { (d: Date) in ml + (w - ml - mr) * CGFloat(max(0, d.timeIntervalSince(s)) / span) }
+      let Y = { (v: Double) in mt + (h - mt - mb) * CGFloat(1 - v / 100) }
+      let accentColor = Color(hex: p.accent)
+      let pts = p.fact.compactMap { f in isoDate(f.date).map { CGPoint(x: X($0), y: Y(f.pct)) } }
+      ZStack {
+        ForEach([0.0, 50.0, 100.0], id: \.self) { v in
+          Path { path in
+            path.move(to: CGPoint(x: ml, y: Y(v)))
+            path.addLine(to: CGPoint(x: w - mr, y: Y(v)))
+          }.stroke(Color(hex: "#ECE4D8"), lineWidth: 1)
+          Text("\(Int(v))%").font(.system(size: 8)).foregroundColor(muted).position(x: ml - 12, y: Y(v))
+        }
+        Path { path in
+          path.move(to: CGPoint(x: X(s), y: Y(0)))
+          path.addLine(to: CGPoint(x: X(e0), y: Y(100)))
+        }.stroke(muted, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+        if let fc, let last = pts.last, p.pct < 100 {
+          Path { path in
+            path.move(to: last)
+            path.addLine(to: CGPoint(x: X(fc), y: Y(100)))
+          }.stroke(statusColor(p.status), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1.5, 4]))
+        }
+        Path { path in
+          path.move(to: CGPoint(x: X(today), y: mt - 4))
+          path.addLine(to: CGPoint(x: X(today), y: h - mb))
+        }.stroke(muted, style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+        Path { path in
+          guard let first = pts.first else { return }
+          path.move(to: first)
+          for pt in pts.dropFirst() { path.addLine(to: pt) }
+        }.stroke(accentColor, style: StrokeStyle(lineWidth: 2.2, lineJoin: .round))
+        Circle().fill(paper).overlay(Circle().stroke(ink, lineWidth: 1.5)).frame(width: 9, height: 9).position(x: X(e0), y: Y(100))
+        Text("Точка Б").font(.system(size: 9, weight: .bold)).foregroundColor(ink).position(x: X(e0) + 24, y: Y(100))
+        if let last = pts.last {
+          Circle().fill(accentColor).overlay(Circle().stroke(Color.white, lineWidth: 1.5)).frame(width: 10, height: 10).position(last)
+          Text("\(Int(p.pct))%").font(.system(size: 9, weight: .bold)).foregroundColor(ink).position(x: last.x + 14, y: last.y + 10)
+        }
+      }
+    }
+  }
+}
+
+struct PathsView: View {
+  @Environment(\.widgetFamily) var family
+  let entry: Entry
+
+  var body: some View {
+    let paths = entry.snap.paths ?? []
+    Group {
+      if paths.isEmpty {
+        VStack(spacing: 6) {
+          Text("🎯").font(.title2)
+          Text("Закрепи 📌 цель в приложении").font(.caption).foregroundColor(muted)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if family == .systemLarge {
+        VStack(alignment: .leading, spacing: 8) {
+          TrackView(p: paths[0])
+          if !paths[0].end.isEmpty {
+            BurnUpView(p: paths[0], today: entry.date).frame(maxHeight: 150)
+          }
+          ForEach(paths.dropFirst().prefix(2)) { p in
+            Divider().overlay(Color(hex: "#ECE4D8"))
+            TrackView(p: p)
+          }
+          Spacer(minLength: 0)
+        }
+      } else {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(paths.prefix(2)) { TrackView(p: $0) }
+          Spacer(minLength: 0)
+        }
+      }
+    }
+    .containerBackground(for: .widget) { paper }
+  }
+}
+
+struct PathsWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "path", provider: Provider()) { entry in
+      PathsView(entry: entry)
+    }
+    .configurationDisplayName("Путь к цели")
+    .description("Точка А → Б: где ты сейчас, план и прогноз.")
+    .supportedFamilies([.systemMedium, .systemLarge])
+  }
+}
+
+// MARK: - Balance wheel
+
+struct RingSegment: Shape {
+  let r1: CGFloat
+  let r2: CGFloat
+  let a1: Double
+  let a2: Double
+
+  func path(in rect: CGRect) -> Path {
+    let c = CGPoint(x: rect.midX, y: rect.midY)
+    var p = Path()
+    p.addArc(center: c, radius: r2, startAngle: .radians(a1), endAngle: .radians(a2), clockwise: false)
+    p.addArc(center: c, radius: r1, startAngle: .radians(a2), endAngle: .radians(a1), clockwise: true)
+    p.closeSubpath()
+    return p
+  }
+}
+
+struct WheelShape: View {
+  let wheel: WheelData
+
+  var body: some View {
+    GeometryReader { geo in
+      let R = min(geo.size.width, geo.size.height) / 2
+      let r0 = R * 0.28
+      let step = (R - r0) / 10
+      ZStack {
+        ForEach(Array(wheel.spheres.enumerated()), id: \.offset) { j, s in
+          let a1 = (-90 + 30 * Double(j) + 1) * .pi / 180
+          let a2 = (-90 + 30 * Double(j + 1) - 1) * .pi / 180
+          ForEach(1...10, id: \.self) { v in
+            RingSegment(r1: r0 + CGFloat(v - 1) * step + 0.4, r2: r0 + CGFloat(v) * step - 0.4, a1: a1, a2: a2)
+              .fill(v <= s.score ? Color(hex: s.color).opacity(0.55 + Double(v) * 0.045) : Color(hex: s.soft))
+          }
+        }
+        VStack(spacing: 0) {
+          Text(String(format: "%.1f", wheel.avg).replacingOccurrences(of: ".", with: ","))
+            .font(.system(size: R * 0.2, weight: .heavy)).foregroundColor(ink)
+          Text("из 10").font(.system(size: R * 0.09)).foregroundColor(muted)
+        }
+      }
+      .frame(width: geo.size.width, height: geo.size.height)
+    }
+  }
+}
+
+struct WheelWidgetView: View {
+  @Environment(\.widgetFamily) var family
+  let entry: Entry
+
+  var body: some View {
+    let w = entry.snap.wheel ?? Snapshot.preview.wheel!
+    Group {
+      if family == .systemSmall {
+        WheelShape(wheel: w)
+      } else {
+        HStack(spacing: 12) {
+          WheelShape(wheel: w).aspectRatio(1, contentMode: .fit)
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Колесо баланса").font(.system(size: 14, weight: .heavy)).foregroundColor(ink)
+            Text("Подтянуть:").font(.system(size: 11, weight: .bold)).foregroundColor(muted)
+            ForEach(w.spheres.sorted { $0.score < $1.score }.prefix(3), id: \.self) { s in
+              HStack(spacing: 5) {
+                Circle().fill(Color(hex: s.color)).frame(width: 7, height: 7)
+                Text(s.short).font(.system(size: 12)).foregroundColor(ink)
+                Spacer(minLength: 0)
+                Text("\(s.score)").font(.system(size: 12, weight: .bold)).foregroundColor(Color(hex: s.color))
+              }
+            }
+            Spacer(minLength: 0)
+          }
+        }
+      }
+    }
+    .containerBackground(for: .widget) { paper }
+    .widgetURL(URL(string: "skr://personal"))
+  }
+}
+
+struct WheelWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "wheel", provider: Provider()) { entry in
+      WheelWidgetView(entry: entry)
+    }
+    .configurationDisplayName("Колесо баланса")
+    .description("12 сфер жизни и что подтянуть.")
+    .supportedFamilies([.systemSmall, .systemMedium])
+  }
+}
+
 @main
 struct SKRWidgets: WidgetBundle {
   var body: some Widget {
     DayWidget()
+    PathsWidget()
     StickiesWidget()
+    WheelWidget()
     LockWidget()
   }
 }

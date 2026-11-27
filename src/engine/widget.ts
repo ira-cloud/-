@@ -1,6 +1,8 @@
 import { STICKY_COLORS } from '../model/defaults';
 import type { AppData, ISODate, TaskKind } from '../model/types';
 import { agenda, goalProgress, nextStep, sphereOf } from './agenda';
+import { goalPath } from './progress';
+import { BLOCKS, WHEEL, wheelAvg } from '../model/wheel';
 import { addDays } from './dates';
 
 export interface WidgetItem {
@@ -41,6 +43,28 @@ export interface WidgetSnapshot {
     done: number;
     total: number;
   }[];
+  /** Pinned goals as a path from A to B, for the "Путь к цели" widget. */
+  paths: {
+    id: string;
+    title: string;
+    emoji: string;
+    accent: string;
+    pct: number;
+    plan: number;
+    hasPlan: boolean;
+    status: string;
+    statusLabel: string;
+    aLabel: string;
+    bLabel: string;
+    nowLabel: string;
+    start: ISODate;
+    end: ISODate;
+    forecast: ISODate;
+    fact: { date: ISODate; pct: number }[];
+    marks: { pos: number; done: boolean }[];
+  }[];
+  /** Balance wheel: 12 scores in wheel order with their block color. */
+  wheel: { avg: number; spheres: { short: string; score: number; color: string; soft: string }[] };
   /** Tasks for today and the next days, so the widget is right after midnight without opening the app. */
   days: { date: ISODate; items: WidgetItem[] }[];
 }
@@ -93,5 +117,36 @@ export function buildSnapshot(data: AppData, today: ISODate, now: Date, days = 7
     });
   }
 
-  return { updatedAt: now.toISOString(), stickies, days: out };
+  const paths = data.goals
+    .filter((g) => g.pinned && !g.doneAt)
+    .map((g) => {
+      const p = goalPath(data, g, today);
+      const s = sphereOf(data, g.sphereId);
+      return {
+        id: g.id,
+        title: g.title,
+        emoji: s.emoji,
+        accent: s.color,
+        pct: p.pct,
+        plan: p.plan ?? 0,
+        hasPlan: p.plan !== null,
+        status: p.status,
+        statusLabel: p.statusLabel,
+        aLabel: p.aLabel,
+        bLabel: p.bLabel,
+        nowLabel: p.nowLabel,
+        start: p.start,
+        end: p.end ?? '',
+        forecast: p.forecast ?? '',
+        fact: p.fact.slice(-30),
+        marks: p.marks.map((m) => ({ pos: m.pos, done: m.done })),
+      };
+    });
+
+  const wheel = {
+    avg: Math.round(wheelAvg(data.wheel) * 10) / 10,
+    spheres: WHEEL.map((w) => ({ short: w.short, score: data.wheel[w.key] ?? 0, color: BLOCKS[w.block].color, soft: BLOCKS[w.block].soft })),
+  };
+
+  return { updatedAt: now.toISOString(), stickies, paths, wheel, days: out };
 }

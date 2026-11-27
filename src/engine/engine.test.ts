@@ -350,3 +350,13 @@ describe('pult «Личное» features', () => {
     expect(b.low.map((x: { key: string }) => x.key)).toEqual(['friends']);
   });
 });
+
+describe('widget data for the new widgets', () => {
+  it('has goal paths for pinned goals and the wheel', () => {
+    const d = data([goal({ start: '2026-11-01', deadline: '2026-12-31', measure: { start: 0, target: 10, unit: 'кг', log: [{ date: '2026-11-20', value: 3 }] } })], []);
+    const s = buildSnapshot(d, '2026-11-26', NOW);
+    expect(s.paths[0]).toMatchObject({ title: 'Запустить Инстаграм', pct: 30, hasPlan: true, nowLabel: '3 кг', end: '2026-12-31' });
+    expect(s.wheel.spheres).toHaveLength(12);
+    expect(s.wheel.spheres[0]).toMatchObject({ short: 'Здоровье', score: 5, color: '#d9822b' });
+  });
+});
