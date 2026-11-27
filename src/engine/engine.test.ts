@@ -29,6 +29,8 @@ const task = (p: Partial<Task> = {}): Task => ({
   priority: 'normal',
   kind: 'task',
   phone: null,
+  message: '',
+  channel: 'sms',
   moved: 0,
   date: '2026-11-26',
   times: [],
@@ -240,5 +242,29 @@ describe('important / secondary / alarm / call', () => {
     const d = data([goal()], [task({ priority: 'high', kind: 'call', phone: '123', note: 'Спросить про анализы\nи ещё', times: ['09:00', '11:00', '13:00', '15:00'] })]);
     const item = buildSnapshot(d, '2026-11-26', NOW).days[0].items[0];
     expect(item).toMatchObject({ id: 't1', priority: 'high', kind: 'call', phone: '123', note: 'Спросить про анализы', times: '09:00 и ещё 3', goal: 'Запустить Инстаграм' });
+  });
+});
+
+describe('prepared messages', () => {
+  it('reminds with the text and asks to open the composer on tap', () => {
+    const d = data(
+      [],
+      [task({ id: 'm', goalId: null, sphereId: 'people', title: 'Поздравить маму', kind: 'message', phone: '+49 151', message: 'Мамочка, с днём рождения!', channel: 'sms', times: ['09:00'] })],
+      { morningOn: false, eveningOn: false },
+    );
+    const [n] = planNotifications(d, NOW, { days: 1 });
+    expect(n.title).toBe('✉️ Написать: Поздравить маму');
+    expect(n.body).toContain('«Мамочка, с днём рождения!»');
+    expect(n.ref).toMatchObject({ taskId: 'm', send: true });
+    expect(n.urgent).toBe(true);
+    const item = buildSnapshot(d, '2026-11-26', NOW).days[0].items[0];
+    expect(item).toMatchObject({ kind: 'message', message: 'Мамочка, с днём рождения!' });
+  });
+
+  it('fills templates with the name, or starts with a capital without one', () => {
+    const { fillTemplate, MESSAGE_TEMPLATES } = require('../model/templates');
+    const bday = MESSAGE_TEMPLATES[0].text;
+    expect(fillTemplate(bday, 'Мамочка')).toMatch(/^Мамочка, с днём рождения!/);
+    expect(fillTemplate(bday, '')).toMatch(/^С днём рождения!/);
   });
 });

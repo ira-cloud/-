@@ -1,5 +1,5 @@
 import { STICKY_COLORS } from '../model/defaults';
-import type { AppData, ISODate } from '../model/types';
+import type { AppData, ISODate, TaskKind } from '../model/types';
 import { agenda, goalProgress, nextStep, sphereOf } from './agenda';
 import { addDays } from './dates';
 
@@ -16,7 +16,9 @@ export interface WidgetItem {
   color: string;
   done: boolean;
   priority: 'high' | 'normal' | 'low';
-  kind: 'task' | 'alarm' | 'call';
+  kind: TaskKind;
+  /** Prepared text for kind = 'message' (first 200 chars). */
+  message: string;
   phone: string | null;
   moved: boolean;
   goal: string | null;
@@ -83,6 +85,7 @@ export function buildSnapshot(data: AppData, today: ISODate, now: Date, days = 7
           priority: x.task.priority,
           kind: x.task.kind,
           phone: x.task.phone,
+          message: x.task.kind === 'message' ? x.task.message.slice(0, 200) : '',
           moved: x.moved,
           goal: x.task.goalId ? data.goals.find((g) => g.id === x.task.goalId)?.title ?? null : null,
         };

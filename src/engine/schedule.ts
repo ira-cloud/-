@@ -12,7 +12,7 @@ export interface PlannedNotification {
   title: string;
   body: string;
   /** Task or goal the notification is about, to open it on tap. */
-  ref: { taskId?: string; goalId?: string; phone?: string };
+  ref: { taskId?: string; goalId?: string; phone?: string; send?: boolean };
   /** Breaks through Focus / silent summary: alarms and important tasks. */
   urgent?: boolean;
 }
@@ -64,11 +64,20 @@ export function planNotifications(data: AppData, now: Date, opts: Partial<PlanOp
       for (const time of t.times) {
         const base = at(day, time);
         const title =
-          t.kind === 'alarm' ? `⏰ ${t.title}` : t.kind === 'call' ? `📞 Позвонить: ${t.title}` : `${t.priority === 'high' ? '🔥 ' : ''}${s.emoji} ${t.title}`;
+          t.kind === 'alarm'
+            ? `⏰ ${t.title}`
+            : t.kind === 'call'
+              ? `📞 Позвонить: ${t.title}`
+              : t.kind === 'message'
+                ? `✉️ Написать: ${t.title}`
+                : `${t.priority === 'high' ? '🔥 ' : ''}${s.emoji} ${t.title}`;
         const context = goal ? `Шаг к цели «${goal.title}»` : s.name;
-        const body = [t.kind === 'call' && t.phone ? `${t.phone} — нажми, чтобы позвонить` : '', t.note, !t.note || t.kind === 'call' ? context : '']
-          .filter(Boolean)
-          .join('\n');
+        const body =
+          t.kind === 'message'
+            ? `«${t.message.length > 90 ? `${t.message.slice(0, 90)}…` : t.message}»\nНажми — текст уже готов, останется только отправить.`
+            : [t.kind === 'call' && t.phone ? `${t.phone} — нажми, чтобы позвонить` : '', t.note, !t.note || t.kind === 'call' ? context : '']
+                .filter(Boolean)
+                .join('\n');
         const repeats = t.kind === 'alarm' ? ALARM_REPEATS_MIN : [0];
         for (const m of repeats) {
           push({
@@ -77,7 +86,12 @@ export function planNotifications(data: AppData, now: Date, opts: Partial<PlanOp
             date: new Date(base.getTime() + m * 60_000),
             title: m ? `${title} (ещё раз)` : title,
             body,
-            ref: { taskId: t.id, goalId: goal?.id, phone: t.kind === 'call' && t.phone ? t.phone : undefined },
+            ref: {
+              taskId: t.id,
+              goalId: goal?.id,
+              phone: t.kind === 'call' && t.phone ? t.phone : undefined,
+              send: t.kind === 'message' || undefined,
+            },
             urgent: t.kind !== 'task' || t.priority === 'high',
           });
         }

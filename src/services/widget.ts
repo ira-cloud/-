@@ -4,7 +4,7 @@ import { toISO } from '../engine/dates';
 import { buildSnapshot } from '../engine/widget';
 
 /** Must match app.json ios.entitlements and targets/widget/Widget.swift. */
-export const APP_GROUP = 'group.com.iracloud.orientir';
+export const APP_GROUP = 'group.com.iracloud.skr';
 export const SNAPSHOT_KEY = 'snapshot';
 
 /** Writes what the home-screen widget shows and asks iOS to redraw it. No-op outside an iOS build. */

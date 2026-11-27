@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_SETTINGS, emptyData } from '../model/defaults';
 import type { AppData } from '../model/types';
 
-const KEY = 'orientir:data:v1';
+const KEY = 'skr:data:v1';
 
 /** Fills fields added in later versions so old saves keep loading. */
 export function migrate(raw: unknown): AppData {
@@ -20,6 +20,8 @@ export function migrate(raw: unknown): AppData {
           priority: t.priority ?? 'normal',
           kind: t.kind ?? 'task',
           phone: t.phone ?? null,
+          message: t.message ?? '',
+          channel: t.channel ?? 'sms',
           moved: t.moved ?? 0,
           times: t.times ?? [],
           doneLog: t.doneLog ?? [],

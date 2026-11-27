@@ -2,8 +2,8 @@
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
 module.exports = (config) => ({
   type: 'widget',
-  name: 'OrientirWidget',
-  displayName: 'Ориентир',
+  name: 'SKRWidget',
+  displayName: 'СКР',
   deploymentTarget: '17.0',
   bundleIdentifier: '.widget',
   colors: {

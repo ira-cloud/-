@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Ориентир",
-    "slug": "orientir",
+    "name": "СКР",
+    "slug": "skr",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
       "backgroundColor": "#FBF7F0"
     },
     "ios": {
-      "bundleIdentifier": "com.iracloud.orientir",
+      "bundleIdentifier": "com.iracloud.skr",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -21,7 +21,7 @@
       },
       "entitlements": {
         "com.apple.security.application-groups": [
-          "group.com.iracloud.orientir"
+          "group.com.iracloud.skr"
         ],
         "com.apple.developer.usernotifications.time-sensitive": true
       }
@@ -37,6 +37,6 @@
       "@bacons/apple-targets"
     ],
     "owner": "irinagrs-team",
-    "scheme": "orientir"
+    "scheme": "skr"
   }
 }

@@ -43,8 +43,12 @@ export type Priority = 'high' | 'normal' | 'low';
  * task  — обычное дело;
  * alarm — «будильник»: звенит громко (time-sensitive), повторяет через 5 и 10 минут, пока не отмечено;
  * call  — «позвонить»: в уведомлении и виджете есть номер, нажатие открывает звонок.
+ * message — «написать»: текст готов заранее; в нужное время напоминание, нажатие открывает SMS / WhatsApp с этим текстом.
  */
-export type TaskKind = 'task' | 'alarm' | 'call';
+export type TaskKind = 'task' | 'alarm' | 'call' | 'message';
+
+/** Where a prepared message goes. 'share' = any app via the iOS share sheet (Telegram, Instagram…). */
+export type Channel = 'sms' | 'whatsapp' | 'share';
 
 /** One thing to do. With a goal it is a step toward it; without one it is a sphere chore. */
 export interface Task {
@@ -56,8 +60,11 @@ export interface Task {
   note: string;
   priority: Priority;
   kind: TaskKind;
-  /** For kind = 'call'. */
+  /** For kind = 'call' and 'message'. */
   phone: string | null;
+  /** For kind = 'message': the prepared text and where to send it. */
+  message: string;
+  channel: Channel;
   /** How many times a one-off task was moved to another day. Shown as «перенесено». */
   moved: number;
   /** First / next date it is due. Null = "someday", no date. */

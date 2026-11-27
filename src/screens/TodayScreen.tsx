@@ -4,6 +4,7 @@ import { agenda, SECTION_TITLES, sections, sphereOf } from '../engine/agenda';
 import { addDays, fromISO, humanDay, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
 import { moveTask, toggleDone } from '../store/actions';
+import { sendPrepared } from '../services/send';
 import { useStore } from '../store/Store';
 import { C, Card, Check, Empty, Row, T } from '../ui/kit';
 import { Sticky } from '../ui/Sticky';
@@ -77,7 +78,7 @@ export function TodayScreen({ onEditTask, onOpenGoal }: { onEditTask: (d: TaskDr
                   {sec.items.map((x, i) => {
                     const s = sphereOf(data, x.task.sphereId);
                     const goal = x.task.goalId ? data.goals.find((g) => g.id === x.task.goalId) : null;
-                    const icon = x.task.kind === 'alarm' ? '⏰' : x.task.kind === 'call' ? '📞' : '🔔';
+                    const icon = x.task.kind === 'alarm' ? '⏰' : x.task.kind === 'call' ? '📞' : x.task.kind === 'message' ? '✉️' : '🔔';
                     return (
                       <Pressable
                         key={x.task.id}
@@ -91,6 +92,11 @@ export function TodayScreen({ onEditTask, onOpenGoal }: { onEditTask: (d: TaskDr
                             <Text style={[T.body, sec.key === 'high' && { fontWeight: '700' }, x.done && { color: C.faint, textDecorationLine: 'line-through' }]}>
                               {x.task.title}
                             </Text>
+                            {x.task.kind === 'message' && x.task.message ? (
+                              <Text style={[T.small, { color: '#5d554c', fontStyle: 'italic' }]} numberOfLines={2}>
+                                «{x.task.message}»
+                              </Text>
+                            ) : null}
                             {x.task.note ? (
                               <Text style={[T.small, { color: '#5d554c' }]} numberOfLines={2}>
                                 {x.task.note}
@@ -116,6 +122,17 @@ export function TodayScreen({ onEditTask, onOpenGoal }: { onEditTask: (d: TaskDr
                                 style={{ marginTop: 4, backgroundColor: C.good, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}
                               >
                                 <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Позвонить</Text>
+                              </Pressable>
+                            ) : x.task.kind === 'message' && !x.done ? (
+                              <Pressable
+                                onPress={async () => {
+                                  if (await sendPrepared(x.task)) update((d) => toggleDone(d, x.task.id, day));
+                                }}
+                                hitSlop={8}
+                                accessibilityLabel={`Отправить: ${x.task.title}`}
+                                style={{ marginTop: 4, backgroundColor: C.accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}
+                              >
+                                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Отправить</Text>
                               </Pressable>
                             ) : (
                               <Pressable onPress={() => more(x.task)} hitSlop={10} accessibilityLabel="Ещё">

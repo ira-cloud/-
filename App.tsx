@@ -11,12 +11,17 @@ import { TaskDraft, TaskEditor } from './src/screens/TaskEditor';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { ensurePermission } from './src/services/notifications';
 import { StoreProvider, useStore } from './src/store/Store';
+import { sendPrepared } from './src/services/send';
+import { applyWidgetMarks } from './src/store/actions';
+import { toISO } from './src/engine/dates';
 import { C } from './src/ui/kit';
 
 type Tab = 'today' | 'goals' | 'settings';
 
 function Main() {
-  const { ready, resync } = useStore();
+  const { data, ready, resync, update } = useStore();
+  // a prepared message to open once data is loaded (from a reminder tap or the widget)
+  const [sendId, setSendId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('today');
   const [goalId, setGoalId] = useState<string | null>(null);
@@ -35,6 +40,7 @@ function Main() {
       if (typeof data?.phone === 'string') {
         Linking.openURL(`tel:${data.phone.replace(/[^+\d]/g, '')}`).catch(() => {});
       }
+      if (data?.send && typeof data.taskId === 'string') setSendId(data.taskId);
       const g = data?.goalId;
       if (typeof g === 'string') {
         setTab('goals');
@@ -49,12 +55,14 @@ function Main() {
     return () => sub.remove();
   }, []);
 
-  // links from the widget: orientir://call?phone=…, orientir://today
+  // links from the widget: skr://call?phone=…, skr://today
   useEffect(() => {
     const handle = (url: string | null) => {
       if (!url) return;
       const phone = /[?&]phone=([^&]+)/.exec(url)?.[1];
-      if (url.startsWith('orientir://call') && phone) {
+      const task = /[?&]task=([^&]+)/.exec(url)?.[1];
+      if (url.startsWith('skr://send') && task) setSendId(decodeURIComponent(task));
+      if (url.startsWith('skr://call') && phone) {
         Linking.openURL(`tel:${decodeURIComponent(phone).replace(/[^+\d]/g, '')}`).catch(() => {});
       }
       setTab('today');
@@ -64,6 +72,17 @@ function Main() {
     const sub = Linking.addEventListener('url', (e) => handle(e.url));
     return () => sub.remove();
   }, []);
+
+  useEffect(() => {
+    if (!ready || !sendId) return;
+    const t = data.tasks.find((x) => x.id === sendId);
+    setSendId(null);
+    if (!t || t.kind !== 'message') return;
+    sendPrepared(t).then((sent) => {
+      // mark done only if it isn't yet: a second send must not untick it
+      if (sent) update((d) => applyWidgetMarks(d, [{ id: t.id, day: toISO(new Date()), done: true }]));
+    });
+  }, [ready, sendId, data.tasks, update]);
 
   if (!ready) {
     return (

@@ -4,7 +4,7 @@ import WidgetKit
 
 // MARK: - Shared data (written by the app: src/engine/widget.ts → WidgetSnapshot)
 
-let appGroup = "group.com.iracloud.orientir"
+let appGroup = "group.com.iracloud.skr"
 let snapshotKey = "snapshot"
 /// Checkmarks made in the widget; the app applies them on next launch (src/services/widget.ts → takeWidgetMarks).
 let marksKey = "widgetMarks"
@@ -32,8 +32,9 @@ struct DayItem: Codable, Hashable, Identifiable {
   let color: String
   var done: Bool
   let priority: String  // high | normal | low
-  let kind: String  // task | alarm | call
+  let kind: String  // task | alarm | call | message
   let phone: String?
+  let message: String
   let moved: Bool
   let goal: String?
 }
@@ -115,7 +116,7 @@ struct Snapshot: Codable {
   static let preview: Snapshot = {
     let today = Snapshot.iso(Date())
     func item(_ id: String, _ t: String, _ note: String, _ time: String?, _ e: String, _ p: String, _ k: String = "task", done: Bool = false, moved: Bool = false, phone: String? = nil) -> DayItem {
-      DayItem(id: id, title: t, note: note, time: time, times: time ?? "", emoji: e, color: "#D9776B", done: done, priority: p, kind: k, phone: phone, moved: moved, goal: nil)
+      DayItem(id: id, title: t, note: note, time: time, times: time ?? "", emoji: e, color: "#D9776B", done: done, priority: p, kind: k, phone: phone, message: "", moved: moved, goal: nil)
     }
     return Snapshot(
       updatedAt: "",
@@ -265,6 +266,7 @@ struct ItemRow: View {
     switch item.kind {
     case "alarm": return "alarm.fill"
     case "call": return "phone.fill"
+    case "message": return "envelope.fill"
     default: return "bell.fill"
     }
   }
@@ -290,13 +292,15 @@ struct ItemRow: View {
             Text("↪").font(.system(size: 11, weight: .bold)).foregroundColor(hot)
           }
         }
-        if !compact, !item.note.isEmpty {
+        if !compact, item.kind == "message", !item.message.isEmpty {
+          Text("«\(item.message)»").font(.system(size: 11).italic()).foregroundColor(muted).lineLimit(1)
+        } else if !compact, !item.note.isEmpty {
           Text(item.note).font(.system(size: 11)).foregroundColor(muted).lineLimit(1)
         }
       }
       Spacer(minLength: 4)
       if item.kind == "call", let phone = item.phone,
-        let url = URL(string: "orientir://call?phone=\(phone.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")")
+        let url = URL(string: "skr://call?phone=\(phone.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")")
       {
         Link(destination: url) {
           Label(item.time ?? "Позвонить", systemImage: "phone.fill")
@@ -305,6 +309,17 @@ struct ItemRow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(Capsule().fill(Color(hex: "#4E9A5B")))
+        }
+      } else if item.kind == "message", !item.done,
+        let url = URL(string: "skr://send?task=\(item.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")")
+      {
+        Link(destination: url) {
+          Label("Отправить", systemImage: "paperplane.fill")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(accent))
         }
       } else if let t = item.time {
         HStack(spacing: 3) {
@@ -380,7 +395,7 @@ struct DayView: View {
       }
     }
     .containerBackground(for: .widget) { paper }
-    .widgetURL(URL(string: "orientir://today"))
+    .widgetURL(URL(string: "skr://today"))
   }
 }
 
@@ -507,7 +522,7 @@ struct LockView: View {
       }
     }
     .containerBackground(for: .widget) { Color.clear }
-    .widgetURL(URL(string: "orientir://today"))
+    .widgetURL(URL(string: "skr://today"))
   }
 }
 
@@ -523,7 +538,7 @@ struct LockWidget: Widget {
 }
 
 @main
-struct OrientirWidgets: WidgetBundle {
+struct SKRWidgets: WidgetBundle {
   var body: some Widget {
     DayWidget()
     StickiesWidget()

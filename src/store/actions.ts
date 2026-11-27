@@ -7,8 +7,8 @@ let counter = 0;
 export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export type GoalInput = Omit<Goal, 'id' | 'createdAt' | 'doneAt'>;
-export type TaskInput = Omit<Task, 'id' | 'createdAt' | 'done' | 'doneLog' | 'moved' | 'note' | 'priority' | 'kind' | 'phone'> &
-  Partial<Pick<Task, 'note' | 'priority' | 'kind' | 'phone'>>;
+type Optional = 'note' | 'priority' | 'kind' | 'phone' | 'message' | 'channel';
+export type TaskInput = Omit<Task, 'id' | 'createdAt' | 'done' | 'doneLog' | 'moved' | Optional> & Partial<Pick<Task, Optional>>;
 
 export const addGoal = (d: AppData, g: GoalInput, today: ISODate): AppData => ({
   ...d,
@@ -29,7 +29,7 @@ export const deleteGoal = (d: AppData, id: string): AppData => ({
 
 export const addTask = (d: AppData, t: TaskInput, today: ISODate): AppData => ({
   ...d,
-  tasks: [...d.tasks, { note: '', priority: 'normal', kind: 'task', phone: null, ...t, id: newId('t'), createdAt: today, done: false, doneLog: [], moved: 0 }],
+  tasks: [...d.tasks, { note: '', priority: 'normal', kind: 'task', phone: null, message: '', channel: 'sms', ...t, id: newId('t'), createdAt: today, done: false, doneLog: [], moved: 0 }],
 });
 
 export const updateTask = (d: AppData, id: string, patch: Partial<Task>): AppData => ({

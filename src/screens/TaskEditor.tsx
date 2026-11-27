@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
-import type { HHMM, Priority, Repeat, Task, TaskKind } from '../model/types';
+import type { Channel, HHMM, Priority, Repeat, Task, TaskKind } from '../model/types';
+import { fillTemplate, MESSAGE_TEMPLATES } from '../model/templates';
+import { sendPrepared } from '../services/send';
 import { addDays, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
 import { addTask, deleteTask, updateTask } from '../store/actions';
@@ -47,6 +49,9 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   const [priority, setPriority] = useState<Priority>('normal');
   const [kind, setKind] = useState<TaskKind>('task');
   const [phone, setPhone] = useState('');
+  const [message, setMessage] = useState('');
+  const [channel, setChannel] = useState<Channel>('sms');
+  const [who, setWho] = useState('');
 
   useEffect(() => {
     if (!draft) return;
@@ -62,11 +67,14 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
     setPriority(t?.priority ?? 'normal');
     setKind(t?.kind ?? 'task');
     setPhone(t?.phone ?? '');
+    setMessage(t?.message ?? '');
+    setChannel(t?.channel ?? 'sms');
+    setWho('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
   const goals = data.goals.filter((g) => g.sphereId === sphereId && !g.doneAt);
-  const canSave = title.trim().length > 0 && !!sphereId && (!repeat || !!date);
+  const canSave = title.trim().length > 0 && !!sphereId && (!repeat || !!date) && (kind !== 'message' || message.trim().length > 0);
 
   const save = () => {
     const fields = {
@@ -79,7 +87,9 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
       note: note.trim(),
       priority,
       kind,
-      phone: kind === 'call' && phone.trim() ? phone.trim() : null,
+      phone: (kind === 'call' || kind === 'message') && phone.trim() ? phone.trim() : null,
+      message: kind === 'message' ? message.trim() : '',
+      channel,
     };
     update((d) => (editing ? updateTask(d, editing.id, fields) : addTask(d, fields, today)));
     onClose();
@@ -108,7 +118,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   return (
     <Sheet visible={!!draft} title={editing ? 'Дело' : 'Новое дело'} onClose={onClose} onSave={save} canSave={canSave}>
       <Field label="Что сделать">
-        <Input value={title} onChangeText={setTitle} placeholder="Например: снять 3 рилса" autoFocus={!editing} returnKeyType="done" />
+        <Input value={title} onChangeText={setTitle} placeholder={kind === 'message' ? 'Кому и зачем: поздравить маму' : 'Например: снять 3 рилса'} autoFocus={!editing} returnKeyType="done" />
       </Field>
 
       <Field label="Подробности">
@@ -128,6 +138,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
           <Chip label="Дело" active={kind === 'task'} onPress={() => setKind('task')} />
           <Chip label="⏰ Будильник" active={kind === 'alarm'} onPress={() => { setKind('alarm'); if (!date) setDate(today); }} />
           <Chip label="📞 Звонок" active={kind === 'call'} onPress={() => setKind('call')} />
+          <Chip label="✉️ Сообщение" active={kind === 'message'} onPress={() => { setKind('message'); if (!date) setDate(today); }} />
         </Chips>
         {kind === 'alarm' ? (
           <Text style={T.small}>Звенит в указанное время даже в режиме «Фокус» и повторяет через 5 и 10 минут, пока не отметишь.</Text>
@@ -136,6 +147,37 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
           <Input value={phone} onChangeText={setPhone} placeholder="Номер телефона" keyboardType="phone-pad" style={{ marginTop: 4 }} />
         ) : null}
       </Field>
+
+      {kind === 'message' ? (
+        <Field label="Сообщение">
+          <Chips>
+            <Chip label="SMS" active={channel === 'sms'} onPress={() => setChannel('sms')} />
+            <Chip label="WhatsApp" active={channel === 'whatsapp'} onPress={() => setChannel('whatsapp')} />
+            <Chip label="Другое приложение" active={channel === 'share'} onPress={() => setChannel('share')} />
+          </Chips>
+          {channel !== 'share' ? (
+            <Input value={phone} onChangeText={setPhone} placeholder="Номер получателя" keyboardType="phone-pad" style={{ marginBottom: 8 }} />
+          ) : (
+            <Text style={[T.small, { marginBottom: 8 }]}>Откроется меню «Поделиться»: Telegram, Инстаграм, почта — выберешь, куда.</Text>
+          )}
+          <Text style={[T.small, { marginBottom: 6 }]}>Готовые тексты:</Text>
+          <Input value={who} onChangeText={setWho} placeholder="Имя для обращения, например: Мамочка" style={{ marginBottom: 8 }} />
+          <Chips>
+            {MESSAGE_TEMPLATES.map((m) => (
+              <Chip key={m.label} label={m.label} onPress={() => setMessage(fillTemplate(m.text, who))} />
+            ))}
+          </Chips>
+          <Input value={message} onChangeText={setMessage} placeholder="Текст сообщения" multiline />
+          <Text style={[T.small, { marginTop: 6 }]}>
+            В указанное время придёт напоминание. Нажмёшь — откроется {channel === 'sms' ? 'SMS' : channel === 'whatsapp' ? 'WhatsApp' : 'меню «Поделиться»'} с этим текстом, останется нажать «Отправить».
+          </Text>
+          {message.trim() ? (
+            <Pressable onPress={() => sendPrepared({ phone: phone.trim() || null, message, channel })} style={{ paddingVertical: 8 }}>
+              <Text style={{ color: C.accent, fontWeight: '700' }}>Отправить сейчас</Text>
+            </Pressable>
+          ) : null}
+        </Field>
+      ) : null}
 
       <Field label="Сфера">
         <Chips>
@@ -216,7 +258,11 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
             </Pressable>
             {!times.length ? (
               <Text style={[T.small, kind !== 'task' && { color: C.warn }]}>
-                {kind === 'alarm' ? 'Добавь время, иначе будильник не зазвонит.' : 'Без времени дело попадёт в утреннюю сводку и вечернюю проверку.'}
+                {kind === 'alarm'
+                  ? 'Добавь время, иначе будильник не зазвонит.'
+                  : kind === 'message'
+                    ? 'Добавь время, когда отправить сообщение.'
+                    : 'Без времени дело попадёт в утреннюю сводку и вечернюю проверку.'}
               </Text>
             ) : null}
           </Field>
