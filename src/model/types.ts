@@ -2,13 +2,33 @@
 export type ISODate = string;
 export type HHMM = string;
 
-/** A life area: Инстаграм, Дом, Здоровье… */
+/** The 12 spheres of the balance wheel, as in pult-planerok «Личное». */
+export type WheelKey =
+  | 'health' | 'rest' | 'spirit'
+  | 'goals' | 'partners' | 'learn'
+  | 'budget' | 'savings' | 'invest'
+  | 'love' | 'family' | 'friends';
+
+/** A life area: Инстаграм, Дом, Здоровье… Works like a «раздел» in the pult: it can have tabs. */
 export interface Sphere {
   id: string;
   name: string;
   emoji: string;
   color: string;
   order: number;
+  /** Which balance-wheel sphere its tasks count toward. */
+  wheel: WheelKey | null;
+  /** Tabs inside the area, e.g. «Здоровье и анализы», «Уход и красота». */
+  tabs: { id: string; name: string }[];
+}
+
+/** A goal measured in numbers: from point A to point B ("5 000 → 20 000 подписчиков"). */
+export interface Measure {
+  start: number;
+  target: number;
+  unit: string;
+  /** Values entered over time; the last one is "where I am now". */
+  log: { date: ISODate; value: number }[];
 }
 
 /** A goal inside a sphere. Pinned goals are the "stickies" on the home-screen widget. */
@@ -18,7 +38,11 @@ export interface Goal {
   title: string;
   /** Why it matters / the sticky text that stays in sight. */
   note: string;
+  /** When the way to the goal starts (point A). Defaults to createdAt. */
+  start: ISODate | null;
   deadline: ISODate | null;
+  /** Numbers for point A → point B. Without it progress is counted by steps. */
+  measure: Measure | null;
   pinned: boolean;
   /** Nudge if nothing was done for this goal for N days; null = never. */
   nudgeDays: number | null;
@@ -34,6 +58,12 @@ export interface Repeat {
   n: number;
   u: 'd' | 'w' | 'm' | 'y';
   weekdays?: number[];
+  /** Only in these months (0 = January), e.g. a peel only in autumn–winter. */
+  season?: number[];
+  /** Move each date to the nearest Saturday or Sunday. */
+  weekend?: boolean;
+  /** Count the next time from the day it was actually done ("педикюр каждые 3 месяца"). */
+  fromDone?: boolean;
 }
 
 /** Важное / обычное / второстепенное. */
@@ -65,6 +95,10 @@ export interface Task {
   /** For kind = 'message': the prepared text and where to send it. */
   message: string;
   channel: Channel;
+  /** Tab inside its sphere. */
+  tabId: string | null;
+  /** Warn ahead of the date: "тревога за 2 недели до срока". */
+  warn: { n: number; u: 'd' | 'w' | 'm' } | null;
   /** How many times a one-off task was moved to another day. Shown as «перенесено». */
   moved: number;
   /** First / next date it is due. Null = "someday", no date. */
@@ -92,4 +126,8 @@ export interface AppData {
   goals: Goal[];
   tasks: Task[];
   settings: Settings;
+  /** Balance wheel scores 0–10. */
+  wheel: Record<WheelKey, number>;
+  /** Scores saved per week (Monday), to see how the wheel changes. */
+  wheelHistory: { week: ISODate; scores: Record<WheelKey, number> }[];
 }

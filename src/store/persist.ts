@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_SETTINGS, emptyData } from '../model/defaults';
+import { DEFAULT_SETTINGS, DEFAULT_SPHERES, emptyData } from '../model/defaults';
+import { DEFAULT_WHEEL } from '../model/wheel';
 import type { AppData } from '../model/types';
 
 const KEY = 'skr:data:v1';
@@ -11,8 +12,11 @@ export function migrate(raw: unknown): AppData {
   const r = raw as Partial<AppData>;
   return {
     version: 1,
-    spheres: Array.isArray(r.spheres) && r.spheres.length ? r.spheres : base.spheres,
-    goals: Array.isArray(r.goals) ? r.goals : [],
+    spheres:
+      Array.isArray(r.spheres) && r.spheres.length
+        ? r.spheres.map((s) => ({ ...s, wheel: s.wheel === undefined ? DEFAULT_SPHERES.find((d) => d.id === s.id)?.wheel ?? null : s.wheel, tabs: s.tabs ?? [] }))
+        : base.spheres,
+    goals: Array.isArray(r.goals) ? r.goals.map((g) => ({ ...g, start: g.start ?? null, measure: g.measure ?? null })) : [],
     tasks: Array.isArray(r.tasks)
       ? r.tasks.map((t) => ({
           ...t,
@@ -22,12 +26,16 @@ export function migrate(raw: unknown): AppData {
           phone: t.phone ?? null,
           message: t.message ?? '',
           channel: t.channel ?? 'sms',
+          tabId: t.tabId ?? null,
+          warn: t.warn ?? null,
           moved: t.moved ?? 0,
           times: t.times ?? [],
           doneLog: t.doneLog ?? [],
         }))
       : [],
     settings: { ...DEFAULT_SETTINGS, ...(r.settings ?? {}) },
+    wheel: { ...DEFAULT_WHEEL, ...(r.wheel ?? {}) },
+    wheelHistory: Array.isArray(r.wheelHistory) ? r.wheelHistory : [],
   };
 }
 

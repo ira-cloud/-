@@ -12,6 +12,8 @@ const goal = (p: Partial<Goal> = {}): Goal => ({
   sphereId: 'instagram',
   title: 'Запустить Инстаграм',
   note: '',
+  start: null,
+  measure: null,
   deadline: null,
   pinned: true,
   nudgeDays: null,
@@ -31,6 +33,8 @@ const task = (p: Partial<Task> = {}): Task => ({
   phone: null,
   message: '',
   channel: 'sms',
+  tabId: null,
+  warn: null,
   moved: 0,
   date: '2026-11-26',
   times: [],
@@ -266,5 +270,83 @@ describe('prepared messages', () => {
     const bday = MESSAGE_TEMPLATES[0].text;
     expect(fillTemplate(bday, 'Мамочка')).toMatch(/^Мамочка, с днём рождения!/);
     expect(fillTemplate(bday, '')).toMatch(/^С днём рождения!/);
+  });
+});
+
+describe('pult «Личное» features', () => {
+  const { goalPath, weekBalance, mondayOf } = require('./progress');
+  const { setWheel, logMeasure } = require('../store/actions');
+
+  it('season months and weekend shift', () => {
+    // monthly peel only Nov–Feb, anchored 2 Oct
+    expect(occurrences({ n: 1, u: 'm', season: [10, 11, 0, 1] }, '2026-10-02', '2026-10-01', '2027-04-30')).toEqual([
+      '2026-11-02',
+      '2026-12-02',
+      '2027-01-02',
+      '2027-02-02',
+    ]);
+    // weekly on Wednesdays moved to the weekend
+    expect(occurrences({ n: 1, u: 'w', weekend: true }, '2026-11-25', '2026-11-25', '2026-12-08')).toEqual(['2026-11-28', '2026-12-05']);
+  });
+
+  it('«от последнего раза»: rolls over until done, then counts from the done day', () => {
+    let d = data([], [task({ id: 'p', goalId: null, sphereId: 'beauty', title: 'Педикюр', date: '2026-11-20', repeat: { n: 3, u: 'm', fromDone: true } })]);
+    const today = '2026-11-26';
+    expect(agenda(d, today, today).map((x) => [x.task.title, x.overdue])).toEqual([['Педикюр', true]]);
+    expect(agenda(d, '2026-11-27', today)).toEqual([]);
+    d = toggleDone(d, 'p', today);
+    expect(agenda(d, today, today)[0].done).toBe(true);
+    expect(agenda(d, '2027-02-26', today).map((x) => x.task.title)).toEqual(['Педикюр']);
+    expect(agenda(d, '2026-12-26', today)).toEqual([]);
+    expect(repeatLabel({ n: 3, u: 'm', fromDone: true })).toBe('каждые 3 мес. (от последнего раза)');
+  });
+
+  it('warns N weeks before the date', () => {
+    const d = data([], [task({ id: 'z', goalId: null, sphereId: 'health', title: 'Чистка зубов', date: '2026-12-10', warn: { n: 2, u: 'w' } })], {
+      morningOn: true,
+      eveningOn: false,
+    });
+    const warn = planNotifications(d, NOW, { days: 7 }).find((n) => n.id.startsWith('warn:'))!;
+    expect(warn.title).toBe('⚠️ Через 2 нед.: Чистка зубов');
+    expect(warn.date).toEqual(new Date(2026, 10, 26, 9, 0));
+  });
+
+  it('goal path with numbers: point A → B, plan, status and forecast', () => {
+    let d = data(
+      [goal({ start: '2026-10-01', deadline: '2027-03-31', measure: { start: 5000, target: 20000, unit: 'подписчиков', log: [] } })],
+      [],
+    );
+    d = logMeasure(d, 'g1', 8000, '2026-11-01');
+    d = logMeasure(d, 'g1', 9500, '2026-11-26');
+    const p = goalPath(d, d.goals[0], '2026-11-26');
+    expect(p.pct).toBe(30);
+    expect(p.plan).toBe(31);
+    expect(p.status).toBe('ok');
+    expect(p.nowLabel).toMatch(/^9\s500 подписчиков$/);
+    expect(p.fact.map((f: { pct: number }) => f.pct)).toEqual([0, 20, 30]);
+    expect(p.forecast).toBe('2027-04-06'); // 56 days for 30% → 187 days for 100%
+  });
+
+  it('goal path by steps when there are no numbers', () => {
+    const d = data(
+      [goal({ start: '2026-11-01', deadline: '2026-12-01' })],
+      [task({ id: 'a', done: true, doneLog: ['2026-11-10'] }), task({ id: 'b', date: '2026-11-28' }), task({ id: 'c', date: '2026-11-30' }), task({ id: 'd', date: '2026-12-01' })],
+    );
+    const p = goalPath(d, d.goals[0], '2026-11-26');
+    expect(p).toMatchObject({ pct: 25, plan: 83, status: 'late', nowLabel: '1 из 4', bLabel: '4 шага' });
+    expect(p.marks.map((m: { done: boolean }) => m.done)).toEqual([true, false, false, false]);
+  });
+
+  it('wheel scores and week balance', () => {
+    let d = data([], [task({ goalId: null, sphereId: 'instagram' }), task({ id: 't2', goalId: null, sphereId: 'instagram', date: '2026-11-27' }), task({ id: 't3', goalId: null, sphereId: 'design', date: '2026-11-28' }), task({ id: 't4', goalId: null, sphereId: 'health', date: '2026-11-29' })]);
+    d = setWheel(d, 'friends', 3, '2026-11-23');
+    d = setWheel(d, 'friends', 2, '2026-11-23');
+    expect(d.wheel.friends).toBe(2);
+    expect(d.wheelHistory).toHaveLength(1);
+    expect(mondayOf('2026-11-26')).toBe('2026-11-23');
+    const b = weekBalance(d, '2026-11-23', '2026-11-26');
+    expect(b.blocks.map((x: { n: number }) => x.n)).toEqual([1, 3, 0, 0]);
+    expect(b.skew).toEqual({ name: 'Работа, бизнес и реализация', share: 75 });
+    expect(b.low.map((x: { key: string }) => x.key)).toEqual(['friends']);
   });
 });

@@ -1,6 +1,6 @@
 import type { AppData, HHMM } from '../model/types';
 import { agenda, lastActivity, liveTasks, sphereOf } from './agenda';
-import { addDays, at, daysBetween, toISO } from './dates';
+import { addDays, addMonths, at, daysBetween, toISO } from './dates';
 import { doneOn, taskDates } from './recurrence';
 
 export type NotificationKind = 'task' | 'morning' | 'evening' | 'nudge' | 'deadline';
@@ -96,6 +96,30 @@ export function planNotifications(data: AppData, now: Date, opts: Partial<PlanOp
           });
         }
       }
+    }
+  }
+
+  // 1b. "Тревога заранее": a heads-up N days / weeks / months before the date
+  const warnTime = settings.morningOn ? shift(settings.morningTime, 30) : '10:00';
+  for (const t of liveTasks(data)) {
+    if (!t.warn || !t.date || t.warn.n <= 0) continue;
+    const back = (d: string) => (t.warn!.u === 'm' ? addMonths(d, -t.warn!.n) : addDays(d, -(t.warn!.u === 'w' ? 7 : 1) * t.warn!.n));
+    const ahead = t.warn.u === 'm' ? addMonths(last, t.warn.n) : addDays(last, (t.warn.u === 'w' ? 7 : 1) * t.warn.n);
+    const dates = (t.repeat ? taskDates(t, today, ahead) : !t.done && t.date >= today ? [t.date] : []).filter((d) => d > today);
+    const s = sphereOf(data, t.sphereId);
+    const unit = { d: 'дн.', w: 'нед.', m: 'мес.' }[t.warn.u];
+    for (const due of dates) {
+      if (doneOn(t, due)) continue;
+      const day = back(due);
+      if (day < today || day > last) continue;
+      push({
+        id: `warn:${t.id}:${due}`,
+        kind: 'task',
+        date: at(day, warnTime),
+        title: `⚠️ Через ${t.warn.n} ${unit}: ${t.title}`,
+        body: `${s.emoji} Срок ${due.split('-').reverse().join('.')}. Запишись или подготовься заранее.`,
+        ref: { taskId: t.id },
+      });
     }
   }
 

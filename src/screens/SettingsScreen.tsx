@@ -89,7 +89,7 @@ export function SettingsScreen() {
             </Pressable>
           ))}
         <Pressable
-          onPress={() => setSphere({ id: newId('s'), name: '', emoji: '⭐️', color: COLORS[data.spheres.length % COLORS.length], order: data.spheres.length })}
+          onPress={() => setSphere({ id: newId('s'), name: '', emoji: '⭐️', color: COLORS[data.spheres.length % COLORS.length], order: data.spheres.length, wheel: null, tabs: [] })}
           style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: C.line }}
         >
           <Text style={{ color: C.accent, fontWeight: '700' }}>+ сфера</Text>

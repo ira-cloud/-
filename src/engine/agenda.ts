@@ -1,6 +1,6 @@
 import type { AppData, Goal, ISODate, Sphere, Task } from '../model/types';
 import { addDays } from './dates';
-import { doneOn, taskDates } from './recurrence';
+import { doneOn, fromDoneDue, taskDates } from './recurrence';
 
 export interface AgendaItem {
   task: Task;
@@ -43,7 +43,7 @@ export function agenda(data: AppData, day: ISODate, today: ISODate): AgendaItem[
   const items: AgendaItem[] = [];
   for (const t of liveTasks(data)) {
     if (!t.date) continue;
-    const isRollover = !t.repeat && !t.done && t.date < day;
+    const isRollover = t.repeat?.fromDone ? fromDoneDue(t) < day && !t.doneLog.includes(day) : !t.repeat && !t.done && t.date < day;
     if (isRollover && day !== today) continue;
     const dates = t.repeat ? taskDates(t, day, day) : t.date === day || isRollover ? [day] : t.done && t.doneLog.includes(day) ? [day] : [];
     if (!dates.length) continue;
@@ -97,4 +97,4 @@ export function lastActivity(data: AppData, goal: Goal): ISODate {
 }
 
 export const sphereOf = (data: AppData, id: string): Sphere =>
-  data.spheres.find((s) => s.id === id) ?? { id, name: 'Без сферы', emoji: '•', color: '#999999', order: 999 };
+  data.spheres.find((s) => s.id === id) ?? { id, name: 'Без сферы', emoji: '•', color: '#999999', order: 999, wheel: null, tabs: [] };
