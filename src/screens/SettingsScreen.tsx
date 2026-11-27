@@ -6,7 +6,9 @@ import { planNotifications } from '../engine/schedule';
 import { deleteSphere, newId, upsertSphere } from '../store/actions';
 import { useStore } from '../store/Store';
 import { ensurePermission } from '../services/notifications';
-import { Button, C, Card, Field, Input, Row, Sheet, T, TimePick } from '../ui/kit';
+import { Button, C, Card, Chip, Chips, Field, Input, Row, Sheet, T, TimePick } from '../ui/kit';
+import { WHEEL } from '../model/wheel';
+import type { WheelKey } from '../model/types';
 
 const COLORS = ['#E1306C', '#8D6E63', '#7E57C2', '#43A047', '#EC8FB5', '#26A69A', '#1E88E5', '#F4B400', '#D9776B', '#78909C'];
 
@@ -128,11 +130,13 @@ function SphereEditor({ sphere, onClose }: { sphere: Sphere | null; onClose: () 
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('');
   const [color, setColor] = useState(COLORS[0]);
+  const [wheel, setWheelKey] = useState<WheelKey | null>(null);
   useEffect(() => {
     if (!sphere) return;
     setName(sphere.name);
     setEmoji(sphere.emoji);
     setColor(sphere.color);
+    setWheelKey(sphere.wheel);
   }, [sphere]);
   const exists = !!sphere && data.spheres.some((s) => s.id === sphere.id);
   const used = !!sphere && (data.goals.some((g) => g.sphereId === sphere.id) || data.tasks.some((t) => t.sphereId === sphere.id));
@@ -144,7 +148,7 @@ function SphereEditor({ sphere, onClose }: { sphere: Sphere | null; onClose: () 
       onClose={onClose}
       canSave={!!name.trim()}
       onSave={() => {
-        update((d) => upsertSphere(d, { ...sphere!, name: name.trim(), emoji: emoji.trim() || '•', color }));
+        update((d) => upsertSphere(d, { ...sphere!, name: name.trim(), emoji: emoji.trim() || '•', color, wheel }));
         onClose();
       }}
     >
@@ -165,6 +169,15 @@ function SphereEditor({ sphere, onClose }: { sphere: Sphere | null; onClose: () 
             />
           ))}
         </Row>
+      </Field>
+      <Field label="Сфера колеса баланса">
+        <Chips>
+          <Chip label="Не считать" active={!wheel} onPress={() => setWheelKey(null)} />
+          {WHEEL.map((w, i) => (
+            <Chip key={w.key} label={`${i + 1}. ${w.short}`} active={wheel === w.key} onPress={() => setWheelKey(w.key)} />
+          ))}
+        </Chips>
+        <Text style={T.small}>Дела этой сферы будут считаться в «Балансе недели».</Text>
       </Field>
       {exists ? (
         <Button

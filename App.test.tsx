@@ -53,6 +53,26 @@ it('creates a goal, adds a step with a reminder, and schedules it', async () => 
   fireEvent.press(screen.getByRole('checkbox', { name: 'Снять 3 рилса' }));
   expect(screen.getByText('Осталось 0 из 1')).toBeTruthy();
 
+  // goal card shows the path to the goal
+  // the Goals tab remembers the open goal
+  fireEvent.press(screen.getByRole('tab', { name: /Цели/ }));
+  expect(screen.getByText('Путь к цели')).toBeTruthy();
+  expect(screen.getAllByText(/Цель достигнута/).length).toBeGreaterThan(0);
+  fireEvent.press(screen.getByText('‹ Назад'));
+
+  // sphere as a section with tabs
+  fireEvent.press(screen.getByLabelText('Все дела: Инстаграм'));
+  fireEvent.press(screen.getByText('+ Вкладка'));
+  fireEvent.changeText(screen.getByPlaceholderText(/Уход и красота/), 'Рилсы');
+  fireEvent.press(screen.getByText('Добавить'));
+  expect(screen.getByText('Рилсы · 0')).toBeTruthy();
+
+  // «Личное»: week balance and the wheel
+  fireEvent.press(screen.getByRole('tab', { name: /Личное/ }));
+  expect(screen.getByText('Баланс недели')).toBeTruthy();
+  expect(screen.getByText('Колесо баланса')).toBeTruthy();
+  expect(screen.getByText(/Работа, бизнес и реализация/)).toBeTruthy();
+
   // reminders get planned after the debounce
   jest.advanceTimersByTime(500);
   await waitFor(() => expect(require('expo-notifications').cancelAllScheduledNotificationsAsync).toHaveBeenCalled());

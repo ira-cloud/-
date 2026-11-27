@@ -5,7 +5,15 @@ import { C, Chip, Chips, Empty, Row, T } from '../ui/kit';
 import { Sticky } from '../ui/Sticky';
 import type { GoalDraft } from './GoalEditor';
 
-export function GoalsScreen({ onOpenGoal, onNewGoal }: { onOpenGoal: (id: string) => void; onNewGoal: (d: GoalDraft) => void }) {
+export function GoalsScreen({
+  onOpenGoal,
+  onNewGoal,
+  onOpenSphere,
+}: {
+  onOpenGoal: (id: string) => void;
+  onNewGoal: (d: GoalDraft) => void;
+  onOpenSphere: (id: string) => void;
+}) {
   const { data, today } = useStore();
   const [showDone, setShowDone] = useState(false);
   const spheres = data.spheres.slice().sort((a, b) => a.order - b.order);
@@ -14,7 +22,7 @@ export function GoalsScreen({ onOpenGoal, onNewGoal }: { onOpenGoal: (id: string
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={T.h1}>Цели</Text>
-      <Text style={[T.small, { marginBottom: 12 }]}>Сфера → цель → шаги. 📌 — цель на экране телефона.</Text>
+      <Text style={[T.small, { marginBottom: 12 }]}>Сфера → цель → шаги. 📌 — цель на экране телефона. Нажми на сферу, чтобы открыть все её дела и вкладки.</Text>
       {doneCount ? (
         <Chips>
           <Chip label="В работе" active={!showDone} onPress={() => setShowDone(false)} />
@@ -29,12 +37,13 @@ export function GoalsScreen({ onOpenGoal, onNewGoal }: { onOpenGoal: (id: string
         return (
           <View key={s.id} style={{ marginTop: 18 }}>
             <Row style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-              <Row>
+              <Pressable onPress={() => onOpenSphere(s.id)} accessibilityRole="button" accessibilityLabel={`Все дела: ${s.name}`} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
                 <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: s.color, marginRight: 8 }} />
                 <Text style={T.h2}>
                   {s.emoji} {s.name}
                 </Text>
-              </Row>
+                <Text style={{ color: C.faint, fontSize: 18, marginLeft: 6 }}>›</Text>
+              </Pressable>
               {!showDone ? (
                 <Pressable onPress={() => onNewGoal({ sphereId: s.id })} hitSlop={10} accessibilityLabel={`Новая цель: ${s.name}`}>
                   <Text style={{ color: C.accent, fontWeight: '700' }}>+ цель</Text>

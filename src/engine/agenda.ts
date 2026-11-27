@@ -98,3 +98,6 @@ export function lastActivity(data: AppData, goal: Goal): ISODate {
 
 export const sphereOf = (data: AppData, id: string): Sphere =>
   data.spheres.find((s) => s.id === id) ?? { id, name: 'Без сферы', emoji: '•', color: '#999999', order: 999, wheel: null, tabs: [] };
+
+/** The most recent day the task was done ("последний раз"). */
+export const lastDone = (t: Task): ISODate | null => (t.doneLog.length ? t.doneLog[t.doneLog.length - 1] : null);

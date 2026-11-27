@@ -1,18 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { goalProgress, lastActivity, sphereOf } from '../engine/agenda';
 import { countdown, daysBetween, humanDay } from '../engine/dates';
 import { doneOn, repeatLabel } from '../engine/recurrence';
-import { toggleDone, updateGoal } from '../store/actions';
+import { logMeasure, toggleDone, updateGoal } from '../store/actions';
+import { goalPath } from '../engine/progress';
+import { BurnUp, GoalTrack, paceText, StatusPill } from '../ui/GoalCharts';
 import { useStore } from '../store/Store';
-import { Button, C, Card, Check, Empty, Row, T } from '../ui/kit';
+import { Button, C, Card, Check, Empty, Input, Row, T } from '../ui/kit';
 import type { GoalDraft } from './GoalEditor';
 import type { TaskDraft } from './TaskEditor';
 
 export function GoalScreen({ goalId, onBack, onEditGoal, onEditTask }: { goalId: string; onBack: () => void; onEditGoal: (d: GoalDraft) => void; onEditTask: (d: TaskDraft) => void }) {
   const { data, today, update } = useStore();
+  const [value, setValue] = useState('');
   const goal = data.goals.find((g) => g.id === goalId);
   if (!goal) return <Empty text="Цель удалена." />;
+  const path = goalPath(data, goal, today);
   const s = sphereOf(data, goal.sphereId);
   const p = goalProgress(data, goal.id);
   const steps = data.tasks
@@ -52,6 +56,37 @@ export function GoalScreen({ goalId, onBack, onEditGoal, onEditTask }: { goalId:
             </View>
           ))}
       </Row>
+
+      <Card style={{ marginTop: 16 }}>
+        <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+          <Text style={T.h3}>Путь к цели</Text>
+          <StatusPill status={path.status} label={path.statusLabel} />
+        </Row>
+        <GoalTrack path={path} accent={s.color} />
+        <BurnUp path={path} accent={s.color} today={today} />
+        <Text style={[T.small, { color: C.ink, marginTop: 6 }]}>{paceText(path)}</Text>
+        {goal.measure ? (
+          <Row style={{ marginTop: 12 }}>
+            <Input
+              value={value}
+              onChangeText={setValue}
+              keyboardType="decimal-pad"
+              placeholder={`Сколько сейчас${goal.measure.unit ? `, ${goal.measure.unit}` : ''}`}
+              style={{ flex: 1, marginRight: 10 }}
+            />
+            <Button
+              title="Записать"
+              disabled={!value.trim() || isNaN(Number(value.replace(',', '.').replace(/\s/g, '')))}
+              onPress={() => {
+                update((d) => logMeasure(d, goal.id, Number(value.replace(',', '.').replace(/\s/g, '')), today));
+                setValue('');
+              }}
+            />
+          </Row>
+        ) : (
+          <Text style={[T.small, { marginTop: 6 }]}>Прогресс считается по шагам. Чтобы мерить в цифрах (подписчики, кг, €), задай точки А и Б в «Изменить».</Text>
+        )}
+      </Card>
 
       <Row style={{ justifyContent: 'space-between', marginTop: 20, marginBottom: 10 }}>
         <Text style={T.h2}>Что сделать</Text>

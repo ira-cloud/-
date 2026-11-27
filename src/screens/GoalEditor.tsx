@@ -19,6 +19,11 @@ const NUDGES: { label: string; v: number | null }[] = [
   { label: '2 недели', v: 14 },
 ];
 
+const parseNum = (v: string): number | null => {
+  const n = Number(v.replace(',', '.').replace(/\s/g, ''));
+  return v.trim() && isFinite(n) ? n : null;
+};
+
 export function GoalEditor({ draft, onClose, onDeleted }: { draft: GoalDraft | null; onClose: () => void; onDeleted?: () => void }) {
   const { data, today, update } = useStore();
   const editing = draft?.goal;
@@ -28,6 +33,10 @@ export function GoalEditor({ draft, onClose, onDeleted }: { draft: GoalDraft | n
   const [deadline, setDeadline] = useState<string | null>(null);
   const [pinned, setPinned] = useState(true);
   const [nudgeDays, setNudgeDays] = useState<number | null>(3);
+  const [start, setStart] = useState<string | null>(null);
+  const [mA, setMA] = useState('');
+  const [mB, setMB] = useState('');
+  const [unit, setUnit] = useState('');
 
   useEffect(() => {
     if (!draft) return;
@@ -38,11 +47,18 @@ export function GoalEditor({ draft, onClose, onDeleted }: { draft: GoalDraft | n
     setDeadline(g?.deadline ?? null);
     setPinned(g?.pinned ?? true);
     setNudgeDays(g ? g.nudgeDays : 3);
+    setStart(g?.start ?? null);
+    setMA(g?.measure ? String(g.measure.start) : '');
+    setMB(g?.measure ? String(g.measure.target) : '');
+    setUnit(g?.measure?.unit ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
   const save = () => {
-    const fields = { title: title.trim(), note: note.trim(), sphereId, deadline, pinned, nudgeDays };
+    const a = parseNum(mA);
+    const b = parseNum(mB);
+    const measure = a !== null && b !== null && a !== b ? { start: a, target: b, unit: unit.trim(), log: editing?.measure?.log ?? [] } : null;
+    const fields = { title: title.trim(), note: note.trim(), sphereId, deadline, pinned, nudgeDays, start, measure };
     update((d) => (editing ? updateGoal(d, editing.id, fields) : addGoal(d, fields, today)));
     onClose();
   };
@@ -86,6 +102,21 @@ export function GoalEditor({ draft, onClose, onDeleted }: { draft: GoalDraft | n
           <Chip label="Через 3 месяца" active={false} onPress={() => setDeadline(addDays(today, 91))} />
         </Chips>
         {deadline ? <DatePick value={deadline} onChange={setDeadline} /> : null}
+      </Field>
+      <Field label="Точка А → точка Б (необязательно)">
+        <Text style={[T.small, { marginBottom: 8 }]}>Если цель меряется числом: подписчики, вес, накопления. Тогда на графике будет «Вы здесь».</Text>
+        <Row>
+          <Input value={mA} onChangeText={setMA} keyboardType="decimal-pad" placeholder="Сейчас (А)" style={{ flex: 1, marginRight: 8 }} />
+          <Input value={mB} onChangeText={setMB} keyboardType="decimal-pad" placeholder="Цель (Б)" style={{ flex: 1, marginRight: 8 }} />
+          <Input value={unit} onChangeText={setUnit} placeholder="чего" style={{ flex: 1 }} />
+        </Row>
+      </Field>
+      <Field label="Начало пути">
+        <Chips>
+          <Chip label="С момента создания" active={!start} onPress={() => setStart(null)} />
+          <Chip label="Выбрать дату" active={!!start} onPress={() => setStart(start ?? editing?.createdAt ?? today)} />
+        </Chips>
+        {start ? <DatePick value={start} onChange={setStart} /> : null}
       </Field>
       <Field label="Напомнить, если по цели ничего не делалось">
         <Chips>

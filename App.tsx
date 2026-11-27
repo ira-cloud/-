@@ -9,6 +9,8 @@ import { GoalsScreen } from './src/screens/GoalsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TaskDraft, TaskEditor } from './src/screens/TaskEditor';
 import { TodayScreen } from './src/screens/TodayScreen';
+import { PersonalScreen } from './src/screens/PersonalScreen';
+import { SphereScreen } from './src/screens/SphereScreen';
 import { ensurePermission } from './src/services/notifications';
 import { StoreProvider, useStore } from './src/store/Store';
 import { sendPrepared } from './src/services/send';
@@ -16,7 +18,7 @@ import { applyWidgetMarks } from './src/store/actions';
 import { toISO } from './src/engine/dates';
 import { C } from './src/ui/kit';
 
-type Tab = 'today' | 'goals' | 'settings';
+type Tab = 'today' | 'goals' | 'personal' | 'settings';
 
 function Main() {
   const { data, ready, resync, update } = useStore();
@@ -25,6 +27,7 @@ function Main() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('today');
   const [goalId, setGoalId] = useState<string | null>(null);
+  const [sphereId, setSphereId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
   const [goalDraft, setGoalDraft] = useState<GoalDraft | null>(null);
 
@@ -98,7 +101,8 @@ function Main() {
   };
 
   const plus = () => {
-    if (tab === 'goals' && !goalId) setGoalDraft({});
+    if (tab === 'goals' && sphereId && !goalId) setTaskDraft({ sphereId, date: null });
+    else if (tab === 'goals' && !goalId) setGoalDraft({});
     else if (goalId && tab === 'goals') setTaskDraft({ goalId });
     else setTaskDraft({});
   };
@@ -107,7 +111,9 @@ function Main() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
         {tab === 'today' ? <TodayScreen onEditTask={setTaskDraft} onOpenGoal={openGoal} /> : null}
-        {tab === 'goals' && !goalId ? <GoalsScreen onOpenGoal={setGoalId} onNewGoal={setGoalDraft} /> : null}
+        {tab === 'goals' && !goalId && !sphereId ? <GoalsScreen onOpenGoal={setGoalId} onNewGoal={setGoalDraft} onOpenSphere={setSphereId} /> : null}
+        {tab === 'goals' && !goalId && sphereId ? <SphereScreen sphereId={sphereId} onBack={() => setSphereId(null)} onEditTask={setTaskDraft} /> : null}
+        {tab === 'personal' ? <PersonalScreen onEditTask={setTaskDraft} /> : null}
         {tab === 'goals' && goalId ? (
           <GoalScreen goalId={goalId} onBack={() => setGoalId(null)} onEditGoal={setGoalDraft} onEditTask={setTaskDraft} />
         ) : null}
@@ -118,7 +124,7 @@ function Main() {
         <Pressable
           onPress={plus}
           accessibilityRole="button"
-          accessibilityLabel={tab === 'goals' && !goalId ? 'Новая цель' : 'Новое дело'}
+          accessibilityLabel={tab === 'goals' && !goalId && !sphereId ? 'Новая цель' : 'Новое дело'}
           style={({ pressed }) => ({
             position: 'absolute',
             right: 20,
@@ -145,6 +151,7 @@ function Main() {
           [
             ['today', '☀️', 'Сегодня'],
             ['goals', '🎯', 'Цели'],
+            ['personal', '⚖️', 'Личное'],
             ['settings', '⚙️', 'Настройки'],
           ] as [Tab, string, string][]
         ).map(([k, icon, label]) => (
@@ -153,7 +160,10 @@ function Main() {
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === k }}
             onPress={() => {
-              if (tab === k && k === 'goals') setGoalId(null);
+              if (tab === k && k === 'goals') {
+                setGoalId(null);
+                setSphereId(null);
+              }
               setTab(k);
             }}
             style={{ flex: 1, alignItems: 'center', paddingVertical: 8 }}

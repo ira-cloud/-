@@ -11,6 +11,7 @@ import { Button, C, Chip, Chips, DatePick, Field, Input, Row, Sheet, T, TimePick
 
 export interface TaskDraft {
   task?: Task;
+  tabId?: string | null;
   sphereId?: string;
   goalId?: string | null;
   date?: string | null;
@@ -35,6 +36,16 @@ const everyHours = (n: number, from: number, to: number): HHMM[] => {
   return out;
 };
 
+const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const WARNS: { label: string; v: Task['warn'] }[] = [
+  { label: 'Нет', v: null },
+  { label: 'За 1 день', v: { n: 1, u: 'd' } },
+  { label: 'За 3 дня', v: { n: 3, u: 'd' } },
+  { label: 'За неделю', v: { n: 1, u: 'w' } },
+  { label: 'За 2 недели', v: { n: 2, u: 'w' } },
+  { label: 'За месяц', v: { n: 1, u: 'm' } },
+];
+
 export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClose: () => void }) {
   const { data, today, update } = useStore();
   const editing = draft?.task;
@@ -52,6 +63,8 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   const [message, setMessage] = useState('');
   const [channel, setChannel] = useState<Channel>('sms');
   const [who, setWho] = useState('');
+  const [tabId, setTabId] = useState<string | null>(null);
+  const [warn, setWarn] = useState<Task['warn']>(null);
 
   useEffect(() => {
     if (!draft) return;
@@ -70,6 +83,8 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
     setMessage(t?.message ?? '');
     setChannel(t?.channel ?? 'sms');
     setWho('');
+    setTabId(t?.tabId ?? draft.tabId ?? null);
+    setWarn(t?.warn ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
@@ -90,6 +105,8 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
       phone: (kind === 'call' || kind === 'message') && phone.trim() ? phone.trim() : null,
       message: kind === 'message' ? message.trim() : '',
       channel,
+      tabId: data.spheres.find((x) => x.id === sphereId)?.tabs.some((x) => x.id === tabId) ? tabId : null,
+      warn,
     };
     update((d) => (editing ? updateTask(d, editing.id, fields) : addTask(d, fields, today)));
     onClose();
@@ -210,6 +227,19 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
         </Field>
       ) : null}
 
+      {(data.spheres.find((x) => x.id === sphereId)?.tabs.length ?? 0) > 0 ? (
+        <Field label="Вкладка">
+          <Chips>
+            <Chip label="Без вкладки" active={!tabId} onPress={() => setTabId(null)} />
+            {data.spheres
+              .find((x) => x.id === sphereId)!
+              .tabs.map((tb) => (
+                <Chip key={tb.id} label={tb.name} active={tb.id === tabId} onPress={() => setTabId(tb.id)} />
+              ))}
+          </Chips>
+        </Field>
+      ) : null}
+
       <Field label="Когда">
         <Chips>
           <Chip label="Сегодня" active={date === today} onPress={() => setDate(today)} />
@@ -238,7 +268,46 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
                 <Chip key={wd} label={WEEKDAY_SHORT[wd]} active={!!repeat?.weekdays?.includes(wd)} onPress={() => toggleWeekday(wd)} />
               ))}
             </Chips>
-            {repeat ? <Text style={[T.small, { color: C.ink }]}>Повторяется {repeatLabel(repeat)}</Text> : null}
+            {repeat ? (
+              <>
+                <Text style={[T.small, { marginVertical: 6 }]}>Только в эти месяцы (пусто — круглый год):</Text>
+                <Chips>
+                  {MONTHS.map((m, i) => (
+                    <Chip
+                      key={m}
+                      label={m}
+                      active={!!repeat.season?.includes(i)}
+                      onPress={() => {
+                        const cur = new Set(repeat.season ?? []);
+                        cur.has(i) ? cur.delete(i) : cur.add(i);
+                        setRepeat({ ...repeat, season: cur.size ? [...cur].sort((a, b) => a - b) : undefined });
+                      }}
+                    />
+                  ))}
+                </Chips>
+                <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                  <Text style={[T.body, { flex: 1 }]}>На выходных</Text>
+                  <Switch value={!!repeat.weekend} onValueChange={(v) => setRepeat({ ...repeat, weekend: v || undefined })} />
+                </Row>
+                <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={T.body}>Считать от последнего раза</Text>
+                    <Text style={T.small}>Для педикюра, стрижки, анализов: следующий раз считается от дня, когда сделала.</Text>
+                  </View>
+                  <Switch value={!!repeat.fromDone} onValueChange={(v) => setRepeat({ ...repeat, fromDone: v || undefined })} />
+                </Row>
+                <Text style={[T.small, { color: C.ink }]}>Повторяется {repeatLabel(repeat)}</Text>
+              </>
+            ) : null}
+          </Field>
+
+          <Field label="⚠️ Тревога заранее">
+            <Chips>
+              {WARNS.map((w) => (
+                <Chip key={w.label} label={w.label} active={JSON.stringify(w.v) === JSON.stringify(warn)} onPress={() => setWarn(w.v)} />
+              ))}
+            </Chips>
+            <Text style={T.small}>Например, записаться к врачу или косметологу за 2 недели.</Text>
           </Field>
 
           <Field label="Напомнить">
