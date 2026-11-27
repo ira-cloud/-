@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoalEditor, GoalDraft } from './src/screens/GoalEditor';
 import { GoalScreen } from './src/screens/GoalScreen';
@@ -31,7 +31,11 @@ function Main() {
   // tapping a reminder about a goal opens that goal
   useEffect(() => {
     const open = (r: Notifications.NotificationResponse | null) => {
-      const g = r?.notification.request.content.data?.goalId;
+      const data = r?.notification.request.content.data;
+      if (typeof data?.phone === 'string') {
+        Linking.openURL(`tel:${data.phone.replace(/[^+\d]/g, '')}`).catch(() => {});
+      }
+      const g = data?.goalId;
       if (typeof g === 'string') {
         setTab('goals');
         setGoalId(g);
@@ -42,6 +46,22 @@ function Main() {
     };
     Notifications.getLastNotificationResponseAsync().then(open);
     const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, []);
+
+  // links from the widget: orientir://call?phone=…, orientir://today
+  useEffect(() => {
+    const handle = (url: string | null) => {
+      if (!url) return;
+      const phone = /[?&]phone=([^&]+)/.exec(url)?.[1];
+      if (url.startsWith('orientir://call') && phone) {
+        Linking.openURL(`tel:${decodeURIComponent(phone).replace(/[^+\d]/g, '')}`).catch(() => {});
+      }
+      setTab('today');
+      setGoalId(null);
+    };
+    Linking.getInitialURL().then(handle);
+    const sub = Linking.addEventListener('url', (e) => handle(e.url));
     return () => sub.remove();
   }, []);
 

@@ -21,3 +21,22 @@ export function syncWidget(data: AppData): void {
     console.warn('widget sync skipped', e);
   }
 }
+
+/** Key the widget's checkboxes append to: JSON [{ id, day, done }]. Must match Widget.swift. */
+export const MARKS_KEY = 'widgetMarks';
+
+/** Takes the checkmarks made in the widget since the last launch and clears them. */
+export function takeWidgetMarks(): { id: string; day: string; done: boolean }[] {
+  if (Platform.OS !== 'ios') return [];
+  try {
+    const { ExtensionStorage } = require('@bacons/apple-targets');
+    const storage = new ExtensionStorage(APP_GROUP);
+    const raw: string | null = storage.get(MARKS_KEY);
+    if (!raw) return [];
+    storage.remove(MARKS_KEY);
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((m) => m && typeof m.id === 'string' && typeof m.day === 'string') : [];
+  } catch {
+    return [];
+  }
+}

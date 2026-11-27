@@ -9,6 +9,25 @@ export interface AgendaItem {
   done: boolean;
   /** One-off task whose date already passed. */
   overdue: boolean;
+  /** Rolled over or moved by hand: «перенесено». */
+  moved: boolean;
+}
+
+export type Section = 'high' | 'normal' | 'low' | 'done';
+
+export const SECTION_TITLES: Record<Section, string> = {
+  high: '🔥 Важное',
+  normal: 'Дела',
+  low: 'Второстепенное',
+  done: '✓ Сделано',
+};
+
+/** Splits a day like the big widget: important, regular, secondary, done. */
+export function sections(items: AgendaItem[]): { key: Section; items: AgendaItem[] }[] {
+  const keyOf = (x: AgendaItem): Section => (x.done ? 'done' : x.task.priority);
+  return (['high', 'normal', 'low', 'done'] as Section[])
+    .map((key) => ({ key, items: items.filter((x) => keyOf(x) === key) }))
+    .filter((s) => s.items.length);
 }
 
 const activeGoalIds = (data: AppData) => new Set(data.goals.filter((g) => !g.doneAt).map((g) => g.id));
@@ -34,9 +53,17 @@ export function agenda(data: AppData, day: ISODate, today: ISODate): AgendaItem[
       time: [...t.times].sort()[0] ?? null,
       done: doneOn(t, day),
       overdue: isRollover,
+      moved: isRollover || (!t.repeat && t.moved > 0),
     });
   }
-  return items.sort((a, b) => Number(a.done) - Number(b.done) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.task.title.localeCompare(b.task.title));
+  const rank = { high: 0, normal: 1, low: 2 };
+  return items.sort(
+    (a, b) =>
+      Number(a.done) - Number(b.done) ||
+      rank[a.task.priority] - rank[b.task.priority] ||
+      (a.time ?? '99').localeCompare(b.time ?? '99') ||
+      a.task.title.localeCompare(b.task.title),
+  );
 }
 
 /** Tasks with no date: "someday" list per goal / sphere. */

@@ -3,6 +3,25 @@ import type { AppData, ISODate } from '../model/types';
 import { agenda, goalProgress, nextStep, sphereOf } from './agenda';
 import { addDays } from './dates';
 
+export interface WidgetItem {
+  /** Task id: the widget's checkbox sends it back to the app. */
+  id: string;
+  title: string;
+  /** First line of the details. */
+  note: string;
+  time: string | null;
+  /** Several reminder times, e.g. "09:00, 11:00 +5". */
+  times: string;
+  emoji: string;
+  color: string;
+  done: boolean;
+  priority: 'high' | 'normal' | 'low';
+  kind: 'task' | 'alarm' | 'call';
+  phone: string | null;
+  moved: boolean;
+  goal: string | null;
+}
+
 /** What the iOS widget reads from the shared App Group. Field names must match Widget.swift. */
 export interface WidgetSnapshot {
   updatedAt: string;
@@ -21,7 +40,7 @@ export interface WidgetSnapshot {
     total: number;
   }[];
   /** Tasks for today and the next days, so the widget is right after midnight without opening the app. */
-  days: { date: ISODate; items: { title: string; time: string | null; emoji: string; done: boolean }[] }[];
+  days: { date: ISODate; items: WidgetItem[] }[];
 }
 
 export function buildSnapshot(data: AppData, today: ISODate, now: Date, days = 7): WidgetSnapshot {
@@ -49,12 +68,25 @@ export function buildSnapshot(data: AppData, today: ISODate, now: Date, days = 7
     const day = addDays(today, i);
     out.push({
       date: day,
-      items: agenda(data, day, today).map((x) => ({
-        title: x.task.title,
-        time: x.time,
-        emoji: sphereOf(data, x.task.sphereId).emoji,
-        done: x.done,
-      })),
+      items: agenda(data, day, today).map((x): WidgetItem => {
+        const s = sphereOf(data, x.task.sphereId);
+        const times = [...x.task.times].sort();
+        return {
+          id: x.task.id,
+          title: x.task.title,
+          note: x.task.note.split('\n')[0].slice(0, 120),
+          time: x.time,
+          times: times.length > 3 ? `${times[0]} и ещё ${times.length - 1}` : times.join(', '),
+          emoji: s.emoji,
+          color: s.color,
+          done: x.done,
+          priority: x.task.priority,
+          kind: x.task.kind,
+          phone: x.task.phone,
+          moved: x.moved,
+          goal: x.task.goalId ? data.goals.find((g) => g.id === x.task.goalId)?.title ?? null : null,
+        };
+      }),
     });
   }
 

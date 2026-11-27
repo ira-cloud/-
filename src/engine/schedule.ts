@@ -12,8 +12,13 @@ export interface PlannedNotification {
   title: string;
   body: string;
   /** Task or goal the notification is about, to open it on tap. */
-  ref: { taskId?: string; goalId?: string };
+  ref: { taskId?: string; goalId?: string; phone?: string };
+  /** Breaks through Focus / silent summary: alarms and important tasks. */
+  urgent?: boolean;
 }
+
+/** An alarm rings at its time and again after 5 and 10 minutes, unless marked done (marking replans). */
+export const ALARM_REPEATS_MIN = [0, 5, 10];
 
 export interface PlanOptions {
   /** How many days ahead to plan. The app replans on every change and every launch. */
@@ -57,14 +62,25 @@ export function planNotifications(data: AppData, now: Date, opts: Partial<PlanOp
     for (const day of dates) {
       if (doneOn(t, day)) continue;
       for (const time of t.times) {
-        push({
-          id: `task:${t.id}:${day}:${time}`,
-          kind: 'task',
-          date: at(day, time),
-          title: `${s.emoji} ${t.title}`,
-          body: goal ? `Шаг к цели «${goal.title}»` : s.name,
-          ref: { taskId: t.id, goalId: goal?.id },
-        });
+        const base = at(day, time);
+        const title =
+          t.kind === 'alarm' ? `⏰ ${t.title}` : t.kind === 'call' ? `📞 Позвонить: ${t.title}` : `${t.priority === 'high' ? '🔥 ' : ''}${s.emoji} ${t.title}`;
+        const context = goal ? `Шаг к цели «${goal.title}»` : s.name;
+        const body = [t.kind === 'call' && t.phone ? `${t.phone} — нажми, чтобы позвонить` : '', t.note, !t.note || t.kind === 'call' ? context : '']
+          .filter(Boolean)
+          .join('\n');
+        const repeats = t.kind === 'alarm' ? ALARM_REPEATS_MIN : [0];
+        for (const m of repeats) {
+          push({
+            id: `task:${t.id}:${day}:${time}${m ? `+${m}` : ''}`,
+            kind: 'task',
+            date: new Date(base.getTime() + m * 60_000),
+            title: m ? `${title} (ещё раз)` : title,
+            body,
+            ref: { taskId: t.id, goalId: goal?.id, phone: t.kind === 'call' && t.phone ? t.phone : undefined },
+            urgent: t.kind !== 'task' || t.priority === 'high',
+          });
+        }
       }
     }
   }
@@ -79,7 +95,7 @@ export function planNotifications(data: AppData, now: Date, opts: Partial<PlanOp
     if (settings.morningOn) {
       const deadlines = data.goals.filter((g) => !g.doneAt && g.deadline === day);
       const pinned = data.goals.find((g) => g.pinned && !g.doneAt);
-      const titles = open.map((x) => (x.time ? `${x.time} ${x.task.title}` : x.task.title));
+      const titles = open.map((x) => `${x.task.priority === 'high' ? '🔥 ' : ''}${x.time ? `${x.time} ` : ''}${x.task.title}`);
       push({
         id: `morning:${day}`,
         kind: 'morning',

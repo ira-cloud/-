@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
-import type { HHMM, Repeat, Task } from '../model/types';
+import type { HHMM, Priority, Repeat, Task, TaskKind } from '../model/types';
 import { addDays, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
 import { addTask, deleteTask, updateTask } from '../store/actions';
@@ -43,6 +43,10 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   const [times, setTimes] = useState<HHMM[]>([]);
   const [repeat, setRepeat] = useState<Repeat | null>(null);
   const [newTime, setNewTime] = useState<HHMM>('09:00');
+  const [note, setNote] = useState('');
+  const [priority, setPriority] = useState<Priority>('normal');
+  const [kind, setKind] = useState<TaskKind>('task');
+  const [phone, setPhone] = useState('');
 
   useEffect(() => {
     if (!draft) return;
@@ -54,6 +58,10 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
     setDate(t ? t.date : draft.date === undefined ? today : draft.date);
     setTimes(t?.times ?? []);
     setRepeat(t?.repeat ?? null);
+    setNote(t?.note ?? '');
+    setPriority(t?.priority ?? 'normal');
+    setKind(t?.kind ?? 'task');
+    setPhone(t?.phone ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
@@ -61,7 +69,18 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   const canSave = title.trim().length > 0 && !!sphereId && (!repeat || !!date);
 
   const save = () => {
-    const fields = { title: title.trim(), sphereId, goalId, date: repeat && !date ? today : date, times: [...new Set(times)].sort(), repeat };
+    const fields = {
+      title: title.trim(),
+      sphereId,
+      goalId,
+      date: repeat && !date ? today : date,
+      times: [...new Set(times)].sort(),
+      repeat,
+      note: note.trim(),
+      priority,
+      kind,
+      phone: kind === 'call' && phone.trim() ? phone.trim() : null,
+    };
     update((d) => (editing ? updateTask(d, editing.id, fields) : addTask(d, fields, today)));
     onClose();
   };
@@ -90,6 +109,32 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
     <Sheet visible={!!draft} title={editing ? 'Дело' : 'Новое дело'} onClose={onClose} onSave={save} canSave={canSave}>
       <Field label="Что сделать">
         <Input value={title} onChangeText={setTitle} placeholder="Например: снять 3 рилса" autoFocus={!editing} returnKeyType="done" />
+      </Field>
+
+      <Field label="Подробности">
+        <Input value={note} onChangeText={setNote} placeholder="Дозировка, что купить, ссылка…" multiline />
+      </Field>
+
+      <Field label="Важность">
+        <Chips>
+          <Chip label="🔥 Важное" active={priority === 'high'} color="#C0563F" onPress={() => setPriority('high')} />
+          <Chip label="Обычное" active={priority === 'normal'} onPress={() => setPriority('normal')} />
+          <Chip label="Второстепенное" active={priority === 'low'} color="#8A8178" onPress={() => setPriority('low')} />
+        </Chips>
+      </Field>
+
+      <Field label="Тип">
+        <Chips>
+          <Chip label="Дело" active={kind === 'task'} onPress={() => setKind('task')} />
+          <Chip label="⏰ Будильник" active={kind === 'alarm'} onPress={() => { setKind('alarm'); if (!date) setDate(today); }} />
+          <Chip label="📞 Звонок" active={kind === 'call'} onPress={() => setKind('call')} />
+        </Chips>
+        {kind === 'alarm' ? (
+          <Text style={T.small}>Звенит в указанное время даже в режиме «Фокус» и повторяет через 5 и 10 минут, пока не отметишь.</Text>
+        ) : null}
+        {kind === 'call' ? (
+          <Input value={phone} onChangeText={setPhone} placeholder="Номер телефона" keyboardType="phone-pad" style={{ marginTop: 4 }} />
+        ) : null}
       </Field>
 
       <Field label="Сфера">
@@ -169,7 +214,11 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
             <Pressable onPress={() => setTimes(everyHours(2, 9, 21))} style={{ paddingVertical: 8 }}>
               <Text style={{ color: C.accent }}>Каждые 2 часа с 9 до 21 (например, вода)</Text>
             </Pressable>
-            {!times.length ? <Text style={T.small}>Без времени дело попадёт в утреннюю сводку и вечернюю проверку.</Text> : null}
+            {!times.length ? (
+              <Text style={[T.small, kind !== 'task' && { color: C.warn }]}>
+                {kind === 'alarm' ? 'Добавь время, иначе будильник не зазвонит.' : 'Без времени дело попадёт в утреннюю сводку и вечернюю проверку.'}
+              </Text>
+            ) : null}
           </Field>
         </>
       ) : null}

@@ -5,7 +5,8 @@ import { emptyData } from '../model/defaults';
 import { toISO } from '../engine/dates';
 import { load, save } from './persist';
 import { syncNotifications } from '../services/notifications';
-import { syncWidget } from '../services/widget';
+import { syncWidget, takeWidgetMarks } from '../services/widget';
+import { applyWidgetMarks } from './actions';
 
 interface StoreValue {
   data: AppData;
@@ -36,7 +37,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    load().then((d) => {
+    load().then((loaded) => {
+      const d = applyWidgetMarks(loaded, takeWidgetMarks());
+      if (d !== loaded) save(d).catch(() => {});
       dataRef.current = d;
       setData(d);
       setReady(true);
@@ -49,6 +52,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
       setToday(toISO(new Date()));
+      // checkmarks made in the widget while the app was in the background
+      const marked = applyWidgetMarks(dataRef.current, takeWidgetMarks());
+      if (marked !== dataRef.current) {
+        dataRef.current = marked;
+        setData(marked);
+        save(marked).catch(() => {});
+      }
       sideEffects(dataRef.current);
     });
     return () => sub.remove();

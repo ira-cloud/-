@@ -36,12 +36,30 @@ export interface Repeat {
   weekdays?: number[];
 }
 
+/** Важное / обычное / второстепенное. */
+export type Priority = 'high' | 'normal' | 'low';
+
+/**
+ * task  — обычное дело;
+ * alarm — «будильник»: звенит громко (time-sensitive), повторяет через 5 и 10 минут, пока не отмечено;
+ * call  — «позвонить»: в уведомлении и виджете есть номер, нажатие открывает звонок.
+ */
+export type TaskKind = 'task' | 'alarm' | 'call';
+
 /** One thing to do. With a goal it is a step toward it; without one it is a sphere chore. */
 export interface Task {
   id: string;
   sphereId: string;
   goalId: string | null;
   title: string;
+  /** Details: dosage, links, what exactly to buy… Shown under the title. */
+  note: string;
+  priority: Priority;
+  kind: TaskKind;
+  /** For kind = 'call'. */
+  phone: string | null;
+  /** How many times a one-off task was moved to another day. Shown as «перенесено». */
+  moved: number;
   /** First / next date it is due. Null = "someday", no date. */
   date: ISODate | null;
   /** Reminder times on that day. Several times = "every 2 hours" style reminders. */

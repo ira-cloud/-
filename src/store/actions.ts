@@ -7,7 +7,8 @@ let counter = 0;
 export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export type GoalInput = Omit<Goal, 'id' | 'createdAt' | 'doneAt'>;
-export type TaskInput = Omit<Task, 'id' | 'createdAt' | 'done' | 'doneLog'>;
+export type TaskInput = Omit<Task, 'id' | 'createdAt' | 'done' | 'doneLog' | 'moved' | 'note' | 'priority' | 'kind' | 'phone'> &
+  Partial<Pick<Task, 'note' | 'priority' | 'kind' | 'phone'>>;
 
 export const addGoal = (d: AppData, g: GoalInput, today: ISODate): AppData => ({
   ...d,
@@ -28,7 +29,7 @@ export const deleteGoal = (d: AppData, id: string): AppData => ({
 
 export const addTask = (d: AppData, t: TaskInput, today: ISODate): AppData => ({
   ...d,
-  tasks: [...d.tasks, { ...t, id: newId('t'), createdAt: today, done: false, doneLog: [] }],
+  tasks: [...d.tasks, { note: '', priority: 'normal', kind: 'task', phone: null, ...t, id: newId('t'), createdAt: today, done: false, doneLog: [], moved: 0 }],
 });
 
 export const updateTask = (d: AppData, id: string, patch: Partial<Task>): AppData => ({
@@ -55,7 +56,17 @@ export const toggleDone = (d: AppData, id: string, day: ISODate): AppData =>
   });
 
 /** Move a one-off task to another day (e.g. "на завтра"). */
-export const moveTask = (d: AppData, id: string, to: ISODate): AppData => updateTask(d, id, { date: to, done: false });
+export const moveTask = (d: AppData, id: string, to: ISODate): AppData => {
+  const t = d.tasks.find((x) => x.id === id);
+  return t ? updateTask(d, id, { date: to, done: false, moved: t.moved + 1 }) : d;
+};
+
+/** Done marks made from the widget while the app was closed: [taskId, day] pairs. Only marks, never unmarks twice. */
+export const applyWidgetMarks = (d: AppData, marks: { id: string; day: ISODate; done: boolean }[]): AppData =>
+  marks.reduce((acc, m) => {
+    const t = acc.tasks.find((x) => x.id === m.id);
+    return t && doneOn(t, m.day) !== m.done ? toggleDone(acc, m.id, m.day) : acc;
+  }, d);
 
 export const upsertSphere = (d: AppData, s: Sphere): AppData => ({
   ...d,

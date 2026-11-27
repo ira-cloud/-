@@ -38,7 +38,14 @@ export function syncNotifications(data: AppData): Promise<void> {
     for (const n of plan) {
       await Notifications.scheduleNotificationAsync({
         identifier: n.id.slice(0, 200),
-        content: { title: n.title, body: n.body, data: { kind: n.kind, ...n.ref }, sound: 'default' },
+        content: {
+          title: n.title,
+          body: n.body,
+          data: { kind: n.kind, ...n.ref },
+          sound: 'default',
+          // alarms, calls and 🔥 tasks come through Focus modes (needs the time-sensitive entitlement in app.json)
+          interruptionLevel: n.urgent ? 'timeSensitive' : 'active',
+        },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.date },
       });
     }

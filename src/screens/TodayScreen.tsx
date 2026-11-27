@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { agenda, sphereOf } from '../engine/agenda';
+import { ActionSheetIOS, Alert, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { agenda, SECTION_TITLES, sections, sphereOf } from '../engine/agenda';
 import { addDays, fromISO, humanDay, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
 import { moveTask, toggleDone } from '../store/actions';
@@ -67,46 +67,73 @@ export function TodayScreen({ onEditTask, onOpenGoal }: { onEditTask: (d: TaskDr
       ) : null}
 
       <View style={{ paddingHorizontal: 16 }}>
-        {items.length ? (
-          <Card style={{ paddingVertical: 4 }}>
-            {items.map((x, i) => {
-              const s = sphereOf(data, x.task.sphereId);
-              const goal = x.task.goalId ? data.goals.find((g) => g.id === x.task.goalId) : null;
-              return (
-                <Pressable
-                  key={x.task.id}
-                  onPress={() => onEditTask({ task: x.task })}
-                  onLongPress={() => more(x.task)}
-                  style={{ paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}
-                >
-                  <Row>
-                    <Check done={x.done} color={s.color} label={x.task.title} onPress={() => update((d) => toggleDone(d, x.task.id, day))} />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text style={[T.body, x.done && { color: C.faint, textDecorationLine: 'line-through' }]}>{x.task.title}</Text>
-                      <Text style={T.small} numberOfLines={1}>
-                        {s.emoji} {goal ? goal.title : s.name}
-                        {x.task.repeat ? ` · ${repeatLabel(x.task.repeat)}` : ''}
-                        {x.overdue ? ' · перенесено' : ''}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-                      {x.task.times.length ? (
-                        <Text style={[T.small, { color: C.ink, fontWeight: '600' }]}>
-                          {x.task.times.length > 2 ? `${x.task.times.length}× 🔔` : `🔔 ${x.task.times.join(', ')}`}
-                        </Text>
-                      ) : null}
-                      <Pressable onPress={() => more(x.task)} hitSlop={10} accessibilityLabel="Ещё">
-                        <Text style={{ color: C.faint, fontSize: 18 }}>⋯</Text>
+        {items.length
+          ? sections(items).map((sec) => (
+              <View key={sec.key} style={{ marginBottom: 16 }}>
+                <Text style={[T.label, { marginBottom: 6, color: sec.key === 'high' ? C.warn : C.muted }]}>
+                  {SECTION_TITLES[sec.key]} · {sec.items.length}
+                </Text>
+                <Card style={{ paddingVertical: 4, opacity: sec.key === 'low' ? 0.85 : 1 }}>
+                  {sec.items.map((x, i) => {
+                    const s = sphereOf(data, x.task.sphereId);
+                    const goal = x.task.goalId ? data.goals.find((g) => g.id === x.task.goalId) : null;
+                    const icon = x.task.kind === 'alarm' ? '⏰' : x.task.kind === 'call' ? '📞' : '🔔';
+                    return (
+                      <Pressable
+                        key={x.task.id}
+                        onPress={() => onEditTask({ task: x.task })}
+                        onLongPress={() => more(x.task)}
+                        style={{ paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}
+                      >
+                        <Row style={{ alignItems: 'flex-start' }}>
+                          <Check done={x.done} color={s.color} label={x.task.title} onPress={() => update((d) => toggleDone(d, x.task.id, day))} />
+                          <View style={{ flex: 1, marginLeft: 12 }}>
+                            <Text style={[T.body, sec.key === 'high' && { fontWeight: '700' }, x.done && { color: C.faint, textDecorationLine: 'line-through' }]}>
+                              {x.task.title}
+                            </Text>
+                            {x.task.note ? (
+                              <Text style={[T.small, { color: '#5d554c' }]} numberOfLines={2}>
+                                {x.task.note}
+                              </Text>
+                            ) : null}
+                            <Text style={T.small} numberOfLines={1}>
+                              {s.emoji} {goal ? goal.title : s.name}
+                              {x.task.repeat ? ` · ${repeatLabel(x.task.repeat)}` : ''}
+                              {x.moved ? ' · ↪ перенесено' : ''}
+                            </Text>
+                          </View>
+                          <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                            {x.task.times.length ? (
+                              <Text style={[T.small, { color: C.ink, fontWeight: '600' }]}>
+                                {x.task.times.length > 2 ? `${x.task.times.length}× ${icon}` : `${icon} ${x.task.times.join(', ')}`}
+                              </Text>
+                            ) : null}
+                            {x.task.kind === 'call' && x.task.phone ? (
+                              <Pressable
+                                onPress={() => Linking.openURL(`tel:${x.task.phone!.replace(/[^+\d]/g, '')}`)}
+                                hitSlop={8}
+                                accessibilityLabel={`Позвонить ${x.task.phone}`}
+                                style={{ marginTop: 4, backgroundColor: C.good, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}
+                              >
+                                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Позвонить</Text>
+                              </Pressable>
+                            ) : (
+                              <Pressable onPress={() => more(x.task)} hitSlop={10} accessibilityLabel="Ещё">
+                                <Text style={{ color: C.faint, fontSize: 18 }}>⋯</Text>
+                              </Pressable>
+                            )}
+                          </View>
+                        </Row>
                       </Pressable>
-                    </View>
-                  </Row>
-                </Pressable>
-              );
-            })}
-          </Card>
-        ) : (
+                    );
+                  })}
+                </Card>
+              </View>
+            ))
+          : null}
+        {!items.length ? (
           <Empty text={data.goals.length ? 'На этот день дел нет. Нажми «+», чтобы добавить.' : 'Начни с целей: вкладка «Цели» → «+ цель». Потом добавь к ним шаги с напоминаниями.'} />
-        )}
+        ) : null}
       </View>
     </ScrollView>
   );

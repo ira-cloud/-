@@ -1,11 +1,11 @@
 import { emptyData } from '../model/defaults';
 import type { AppData, Goal, Task } from '../model/types';
 import { addMonths, toISO } from './dates';
-import { agenda, nextStep } from './agenda';
+import { agenda, nextStep, sections } from './agenda';
 import { nextAfter, occurrences, repeatLabel } from './recurrence';
 import { planNotifications } from './schedule';
 import { buildSnapshot } from './widget';
-import { addTask, toggleDone } from '../store/actions';
+import { addTask, applyWidgetMarks, moveTask, toggleDone } from '../store/actions';
 
 const goal = (p: Partial<Goal> = {}): Goal => ({
   id: 'g1',
@@ -25,6 +25,11 @@ const task = (p: Partial<Task> = {}): Task => ({
   sphereId: 'instagram',
   goalId: 'g1',
   title: 'Снять 3 рилса',
+  note: '',
+  priority: 'normal',
+  kind: 'task',
+  phone: null,
+  moved: 0,
   date: '2026-11-26',
   times: [],
   repeat: null,
@@ -175,5 +180,65 @@ describe('widget snapshot', () => {
       ['Снять 3 рилса', false],
       ['Шапка профиля', true],
     ]);
+  });
+});
+
+describe('important / secondary / alarm / call', () => {
+  it('sorts by priority and splits into widget sections, moved tasks are flagged', () => {
+    let d = data(
+      [goal()],
+      [
+        task({ id: 'a', title: 'Купить селен', priority: 'low', goalId: null, sphereId: 'health' }),
+        task({ id: 'b', title: 'Позвонить врачу', priority: 'high', goalId: null, sphereId: 'health', times: ['15:00'] }),
+        task({ id: 'c', title: 'Снять рилс', times: ['10:00'] }),
+        task({ id: 'e', title: 'Йога', done: true, doneLog: ['2026-11-26'] }),
+      ],
+    );
+    d = moveTask(d, 'c', '2026-11-26');
+    const items = agenda(d, '2026-11-26', '2026-11-26');
+    expect(items.map((x) => x.task.title)).toEqual(['Позвонить врачу', 'Снять рилс', 'Купить селен', 'Йога']);
+    expect(items[1].moved).toBe(true);
+    expect(sections(items).map((s) => [s.key, s.items.length])).toEqual([
+      ['high', 1],
+      ['normal', 1],
+      ['low', 1],
+      ['done', 1],
+    ]);
+  });
+
+  it('an alarm rings three times and is urgent; a call carries the phone', () => {
+    const d = data(
+      [],
+      [
+        task({ id: 'al', goalId: null, sphereId: 'health', title: 'Таблетки', kind: 'alarm', times: ['09:00'] }),
+        task({ id: 'cl', goalId: null, sphereId: 'people', title: 'Маме', kind: 'call', phone: '+49 151 000000', times: ['18:00'] }),
+      ],
+      { morningOn: false, eveningOn: false },
+    );
+    const plan = planNotifications(d, NOW, { days: 1 });
+    expect(plan.map((n) => n.id)).toEqual(['task:al:2026-11-26:09:00', 'task:al:2026-11-26:09:00+5', 'task:al:2026-11-26:09:00+10', 'task:cl:2026-11-26:18:00']);
+    expect(plan[0]).toMatchObject({ title: '⏰ Таблетки', urgent: true });
+    expect(plan[3].title).toBe('📞 Позвонить: Маме');
+    expect(plan[3].ref.phone).toBe('+49 151 000000');
+    expect(plan[3].body).toContain('+49 151 000000');
+  });
+
+  it('applies checkmarks made in the widget once', () => {
+    let d = data([], [task({ goalId: null }), task({ id: 'r', goalId: null, repeat: { n: 1, u: 'd' }, date: '2026-11-01' })]);
+    const marks = [
+      { id: 't1', day: '2026-11-26', done: true },
+      { id: 'r', day: '2026-11-26', done: true },
+      { id: 'gone', day: '2026-11-26', done: true },
+    ];
+    d = applyWidgetMarks(d, marks);
+    d = applyWidgetMarks(d, marks); // replay does not flip back
+    expect(d.tasks[0].done).toBe(true);
+    expect(d.tasks[1].doneLog).toEqual(['2026-11-26']);
+  });
+
+  it('widget items carry what the big widget shows', () => {
+    const d = data([goal()], [task({ priority: 'high', kind: 'call', phone: '123', note: 'Спросить про анализы\nи ещё', times: ['09:00', '11:00', '13:00', '15:00'] })]);
+    const item = buildSnapshot(d, '2026-11-26', NOW).days[0].items[0];
+    expect(item).toMatchObject({ id: 't1', priority: 'high', kind: 'call', phone: '123', note: 'Спросить про анализы', times: '09:00 и ещё 3', goal: 'Запустить Инстаграм' });
   });
 });

@@ -13,7 +13,18 @@ export function migrate(raw: unknown): AppData {
     version: 1,
     spheres: Array.isArray(r.spheres) && r.spheres.length ? r.spheres : base.spheres,
     goals: Array.isArray(r.goals) ? r.goals : [],
-    tasks: Array.isArray(r.tasks) ? r.tasks.map((t) => ({ ...t, times: t.times ?? [], doneLog: t.doneLog ?? [] })) : [],
+    tasks: Array.isArray(r.tasks)
+      ? r.tasks.map((t) => ({
+          ...t,
+          note: t.note ?? '',
+          priority: t.priority ?? 'normal',
+          kind: t.kind ?? 'task',
+          phone: t.phone ?? null,
+          moved: t.moved ?? 0,
+          times: t.times ?? [],
+          doneLog: t.doneLog ?? [],
+        }))
+      : [],
     settings: { ...DEFAULT_SETTINGS, ...(r.settings ?? {}) },
   };
 }

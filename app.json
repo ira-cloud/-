@@ -20,14 +20,23 @@
         "CFBundleDevelopmentRegion": "ru"
       },
       "entitlements": {
-        "com.apple.security.application-groups": ["group.com.iracloud.orientir"]
+        "com.apple.security.application-groups": [
+          "group.com.iracloud.orientir"
+        ],
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "plugins": [
       "@react-native-community/datetimepicker",
-      ["expo-notifications", { "sounds": [] }],
+      [
+        "expo-notifications",
+        {
+          "sounds": []
+        }
+      ],
       "@bacons/apple-targets"
     ],
-    "owner": "irinagrs-team"
+    "owner": "irinagrs-team",
+    "scheme": "orientir"
   }
 }
