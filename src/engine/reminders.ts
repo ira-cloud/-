@@ -37,7 +37,8 @@ export function remindersToSend(data: AppData, today: ISODate, days = 14, appUrl
       const goal = t.goalId ? data.goals.find((g) => g.id === t.goalId) : null;
       const prefix = t.kind === 'alarm' ? '⏰ ' : t.kind === 'call' ? '📞 ' : t.kind === 'message' ? '✉️ ' : '';
       const title = `${t.priority === 'high' ? '🔥 ' : ''}${prefix}${s.emoji} ${t.title}`;
-      const key = `${t.id}:${day}:${hash(title + time)}`;
+      // ':2' — keys from the first version (sent before the shortcut existed) no longer count
+      const key = `${t.id}:${day}:${hash(title + time)}:2`;
       if (sent.has(key)) continue;
       const notes = [
         t.note,
@@ -55,11 +56,12 @@ export function remindersToSend(data: AppData, today: ISODate, days = 14, appUrl
   return out;
 }
 
-/** The link that runs the «СКР» shortcut with the reminders as JSON. */
-export const shortcutUrl = (items: ReminderItem[]) =>
-  `shortcuts://run-shortcut?name=${encodeURIComponent('СКР')}&input=text&text=${encodeURIComponent(
-    JSON.stringify({ items: items.map(({ title, due, notes, list }) => ({ title, due, notes, list })) }),
-  )}`;
+/** What goes to the clipboard: the «СКР» shortcut reads it with «Получить буфер обмена». */
+export const remindersPayload = (items: ReminderItem[]) =>
+  JSON.stringify({ items: items.map(({ title, due, notes, list }) => ({ title, due, notes, list })) });
+
+/** Runs the «СКР» shortcut. The data travels through the clipboard: simpler to build and no length limit. */
+export const SHORTCUT_URL = `shortcuts://run-shortcut?name=${encodeURIComponent('СКР')}`;
 
 /** Remember what was sent; forget keys older than a month. */
 export const markSent = (data: AppData, keys: string[], today: ISODate): AppData => {

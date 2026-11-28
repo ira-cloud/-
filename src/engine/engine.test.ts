@@ -362,7 +362,7 @@ describe('widget data for the new widgets', () => {
 });
 
 describe('Apple Reminders export (web version)', () => {
-  const { remindersToSend, shortcutUrl, markSent } = require('./reminders');
+  const { remindersToSend, remindersPayload, markSent } = require('./reminders');
 
   it('sends open tasks with a time once, marks important and timeless ones get the morning time', () => {
     let d = data(
@@ -381,7 +381,7 @@ describe('Apple Reminders export (web version)', () => {
     ]);
     expect(items[0].notes).toBe('Тема: уход\nЕщё в 15:00\nЦель: Запустить Инстаграм');
     expect(items[0].list).toBe('Инстаграм');
-    expect(shortcutUrl(items)).toMatch(/^shortcuts:\/\/run-shortcut\?name=%D0%A1%D0%9A%D0%A0&input=text&text=%7B%22items/);
+    expect(JSON.parse(remindersPayload(items)).items[0]).toEqual({ title: '🔥 📸 Снять 3 рилса', due: '2026-11-26 10:00', notes: items[0].notes, list: 'Инстаграм' });
 
     d = markSent(d, items.map((i: { key: string }) => i.key), '2026-11-26');
     expect(remindersToSend(d, '2026-11-26', 2)).toEqual([]);

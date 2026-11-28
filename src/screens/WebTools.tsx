@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
-import { markSent, remindersToSend, shortcutUrl } from '../engine/reminders';
+import { markSent, remindersPayload, remindersToSend, SHORTCUT_URL } from '../engine/reminders';
 import { migrate } from '../store/persist';
 import { useStore } from '../store/Store';
 import { notice } from '../ui/dialog';
@@ -8,25 +8,63 @@ import { Button, C, Card, T } from '../ui/kit';
 
 const appUrl = () => (Platform.OS === 'web' ? window.location.origin + window.location.pathname : '');
 
-/** Sends the next two weeks to Apple Reminders through the «СКР» shortcut. */
+/** The batch handed to the shortcut, waiting for "появились?" — shared by the Today button and Settings. */
+let pending: string[] | null = null;
+const listeners = new Set<() => void>();
+const setPending = (v: string[] | null) => {
+  pending = v;
+  listeners.forEach((l) => l());
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
+const usePending = () => useSyncExternalStore(subscribe, () => pending);
+
+/** Sends the next two weeks to Apple Reminders: JSON to the clipboard, then the «СКР» shortcut. */
 export function useReminders() {
   const { data, today, update } = useStore();
   const items = remindersToSend(data, today, 14, appUrl());
-  const send = async () => {
+  const waiting = usePending();
+  const send = () => {
     if (!items.length) return;
-    try {
-      await Linking.openURL(shortcutUrl(items));
-      update((d) => markSent(d, items.map((i) => i.key), today));
-    } catch {
-      notice('Не открылось', 'Проверь, что в «Командах» есть команда с названием «СКР».');
-    }
+    // must start right inside the tap, or Safari refuses the clipboard
+    navigator.clipboard
+      .writeText(remindersPayload(items))
+      .then(() => {
+        setPending(items.map((i) => i.key));
+        return Linking.openURL(SHORTCUT_URL);
+      })
+      .catch(() => notice('Не получилось', 'Safari не дал скопировать дела. Попробуй ещё раз.'));
   };
-  return { count: items.length, send };
+  const confirm = (ok: boolean) => {
+    if (ok && waiting) update((d) => markSent(d, waiting, today));
+    setPending(null);
+  };
+  return { count: items.length, send, waiting: !!waiting, confirm };
+}
+
+/** "Появились в Напоминаниях?" after coming back from the shortcut. */
+function ConfirmSent({ confirm }: { confirm: (ok: boolean) => void }) {
+  return (
+    <Card style={{ marginBottom: 12, borderColor: C.accent }}>
+      <Text style={[T.body, { marginBottom: 10 }]}>Дела появились в «Напоминаниях»?</Text>
+      <View style={{ flexDirection: 'row' }}>
+        <Button title="Да ✓" onPress={() => confirm(true)} style={{ flex: 1, marginRight: 8 }} />
+        <Button title="Нет" kind="ghost" onPress={() => confirm(false)} style={{ flex: 1 }} />
+      </View>
+      <Text style={[T.small, { marginTop: 8 }]}>«Нет» — ничего не отмечаю, можно отправить ещё раз, когда команда будет готова.</Text>
+    </Card>
+  );
 }
 
 export function SendToRemindersButton() {
-  const { count, send } = useReminders();
-  if (Platform.OS !== 'web' || !count) return null;
+  const { count, send, waiting, confirm } = useReminders();
+  if (Platform.OS !== 'web') return null;
+  if (waiting) return <ConfirmSent confirm={confirm} />;
+  if (!count) return null;
   return <Button title={`📲 В Напоминания iPhone · ${count}`} kind="ghost" onPress={send} style={{ marginBottom: 12 }} />;
 }
 
@@ -44,7 +82,7 @@ const download = (name: string, text: string) => {
 /** Web-only settings: Apple Reminders, the shortcut recipe and backups. */
 export function WebSettings() {
   const { data, today, update } = useStore();
-  const { count, send } = useReminders();
+  const { count, send, waiting, confirm } = useReminders();
   if (Platform.OS !== 'web') return null;
 
   const restore = () => {
@@ -80,7 +118,11 @@ export function WebSettings() {
         <Text style={[T.body, { marginBottom: 10, lineHeight: 22 }]}>
           СКР отправляет дела на 2 недели вперёд во встроенные «Напоминания». Они звенят в нужное время, а их большой виджет показывает список с галочками прямо на экране.
         </Text>
-        <Button title={count ? `📲 Отправить в Напоминания · ${count}` : 'Всё уже в Напоминаниях ✓'} disabled={!count} onPress={send} />
+        {waiting ? (
+          <ConfirmSent confirm={confirm} />
+        ) : (
+          <Button title={count ? `📲 Отправить в Напоминания · ${count}` : 'Всё уже в Напоминаниях ✓'} disabled={!count} onPress={send} />
+        )}
         <Text style={[T.small, { marginTop: 8 }]}>
           Отправляются только новые и изменённые дела. Отметки в «Напоминаниях» в СКР не возвращаются: отметь там, где удобнее.
         </Text>
@@ -94,18 +136,19 @@ export function WebSettings() {
         ) : null}
       </Card>
 
-      <Text style={[T.label, { marginBottom: 8 }]}>Один раз: команда «СКР»</Text>
+      <Text style={[T.label, { marginBottom: 8 }]}>Один раз: быстрая команда «СКР»</Text>
       <Card style={{ marginBottom: 20 }}>
         {[
-          'В «Напоминаниях» создай список «СКР».',
-          'Открой «Команды» → «+» вверху. Назови команду ровно «СКР».',
-          'Добавь действие «Получить словарь из» и выбери «Ввод команды».',
-          'Добавь «Получить значение словаря»: ключ items.',
-          'Добавь «Повторять с каждым» (Repeat with Each).',
-          'Внутри повтора 3 раза «Получить значение словаря» из «Объект повтора»: ключи title, due и notes. Нажми на каждое и переименуй результат: Название, Срок, Заметки.',
-          'Внутри повтора добавь «Добавить новое напоминание»: текст — Название, список — СКР, «Напомнить» — в день и время: Срок, заметки — Заметки.',
-          'Готово. Нажми в СКР «Отправить в Напоминания», разреши команде доступ к «Напоминаниям».',
-          'На экране «Домой»: долгое нажатие → «Изменить» → «Добавить виджет» → «Напоминания», большой, список «СКР» или «Сегодня».',
+          'В «Напоминаниях» создай список «СКР»: «Добавить список» внизу.',
+          'Открой «Быстрые команды» → «+» вверху справа. Нажми на название вверху → «Переименовать» → СКР.',
+          'Нажми «Поиск действий», напиши «буфер» → выбери «Получить буфер обмена».',
+          'Поиск: «словарь» → «Получить словарь из». Там должно стоять «Буфер обмена».',
+          'Поиск: «значение» → «Получить значение словаря». Нажми «Ключ» → напиши items.',
+          'Поиск: «повтор» → «Повторить с каждым». В нём должно стоять «Значение словаря».',
+          'Внутрь повтора (между «Повторить» и «Конец повтора») добавь 3 раза «Получить значение словаря». В каждом выбери «Объект повтора», ключи: title, потом due, потом notes.',
+          'Ниже, всё ещё внутри повтора: поиск «напоминание» → «Добавить новое напоминание». Текст — значение title, список — СКР. Нажми стрелку «>» и включи «Напомнить»: время — значение due. Заметки — значение notes.',
+          'Нажми «Готово». Вернись в СКР → «📲 В Напоминания iPhone». В первый раз разреши доступ к буферу обмена и к «Напоминаниям».',
+          'Виджет: долгое нажатие на экран «Домой» → «Изменить» → «Добавить виджет» → «Напоминания» → самый большой → список «СКР».',
         ].map((t, i) => step(i + 1, t))}
       </Card>
 
