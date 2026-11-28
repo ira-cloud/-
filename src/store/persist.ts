@@ -36,6 +36,7 @@ export function migrate(raw: unknown): AppData {
     settings: { ...DEFAULT_SETTINGS, ...(r.settings ?? {}) },
     wheel: { ...DEFAULT_WHEEL, ...(r.wheel ?? {}) },
     wheelHistory: Array.isArray(r.wheelHistory) ? r.wheelHistory : [],
+    reminderKeys: Array.isArray(r.reminderKeys) ? r.reminderKeys : [],
   };
 }
 

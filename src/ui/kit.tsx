@@ -133,7 +133,8 @@ export function Input(props: TextInputProps) {
       placeholderTextColor={C.faint}
       {...props}
       style={[
-        { backgroundColor: C.card, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 12, fontSize: 16, color: C.ink },
+        // minWidth 0: a browser input otherwise refuses to shrink in a row and pushes the page sideways
+        { backgroundColor: C.card, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 12, fontSize: 16, color: C.ink, minWidth: 0 },
         props.multiline && { minHeight: 80, textAlignVertical: 'top' },
         props.style,
       ]}
@@ -195,7 +196,18 @@ export function Sheet({
 }
 
 /** Native iOS compact date picker; value is a local "YYYY-MM-DD". */
+/** Browser date/time input for the web version (the native picker does not exist there). */
+const webInput = (type: 'date' | 'time', value: string, onChange: (v: string) => void) =>
+  React.createElement('input', {
+    type,
+    value,
+    step: type === 'time' ? 300 : undefined,
+    onChange: (e: { target: { value: string } }) => e.target.value && onChange(e.target.value),
+    style: { fontSize: 16, padding: '8px 10px', borderRadius: 10, border: `1px solid ${C.line}`, background: C.card, color: C.ink, fontFamily: 'inherit' },
+  });
+
 export function DatePick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  if (Platform.OS === 'web') return webInput('date', value, onChange);
   return (
     <DateTimePicker
       value={fromISO(value)}
@@ -210,6 +222,7 @@ export function DatePick({ value, onChange }: { value: string; onChange: (v: str
 
 /** Native compact time picker; value is "HH:MM". */
 export function TimePick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  if (Platform.OS === 'web') return webInput('time', value, onChange);
   return (
     <DateTimePicker
       value={at('2026-01-01', value)}

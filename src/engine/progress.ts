@@ -72,8 +72,9 @@ export function goalPath(data: AppData, goal: Goal, today: ISODate): GoalPath {
     [status, statusLabel] = lag <= 5 ? ['ok', 'Идём по плану'] : lag <= 15 ? ['behind', 'Немного отстаём'] : ['late', 'Отстаём'];
   }
 
-  const elapsed = Math.max(1, daysBetween(start, today));
-  const forecast = pct > 0 && pct < 100 ? addDays(start, Math.ceil((100 / pct) * elapsed)) : null;
+  // a pace from a few days says nothing: forecast after a week on the way
+  const elapsed = daysBetween(start, today);
+  const forecast = pct > 0 && pct < 100 && elapsed >= 7 ? addDays(start, Math.ceil((100 / pct) * elapsed)) : null;
 
   const marks = steps.map((t, i) => ({ title: t.title, pos: ((i + 1) / steps.length) * 100, done: t.done }));
 

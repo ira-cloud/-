@@ -1,11 +1,12 @@
+import { confirmAction } from '../ui/dialog';
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 import type { Channel, HHMM, Priority, Repeat, Task, TaskKind } from '../model/types';
 import { fillTemplate, MESSAGE_TEMPLATES } from '../model/templates';
 import { sendPrepared } from '../services/send';
 import { addDays, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
-import { addTask, deleteTask, updateTask } from '../store/actions';
+import { addTask, deleteTask, moveTask, updateTask } from '../store/actions';
 import { useStore } from '../store/Store';
 import { Button, C, Chip, Chips, DatePick, Field, Input, Row, Sheet, T, TimePick } from '../ui/kit';
 
@@ -113,17 +114,10 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   };
 
   const remove = () =>
-    Alert.alert('Удалить дело?', editing?.title, [
-      { text: 'Отмена', style: 'cancel' },
-      {
-        text: 'Удалить',
-        style: 'destructive',
-        onPress: () => {
-          update((d) => deleteTask(d, editing!.id));
-          onClose();
-        },
-      },
-    ]);
+    confirmAction('Удалить дело?', editing?.title ?? '', 'Удалить', () => {
+      update((d) => deleteTask(d, editing!.id));
+      onClose();
+    });
 
   const toggleWeekday = (wd: number) => {
     const base = repeat ?? { n: 1, u: 'w' as const };
@@ -351,6 +345,17 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
                 }}
               />
             </Row>
+          ) : null}
+          {!editing.repeat && !editing.done && editing.date ? (
+            <Button
+              title="↪ Перенести на завтра"
+              kind="ghost"
+              style={{ marginBottom: 12 }}
+              onPress={() => {
+                update((d) => moveTask(d, editing.id, addDays(today, 1)));
+                onClose();
+              }}
+            />
           ) : null}
           <Button title="Удалить дело" kind="danger" onPress={remove} />
         </View>

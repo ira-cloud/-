@@ -130,4 +130,6 @@ export interface AppData {
   wheel: Record<WheelKey, number>;
   /** Scores saved per week (Monday), to see how the wheel changes. */
   wheelHistory: { week: ISODate; scores: Record<WheelKey, number> }[];
+  /** What was already sent to Apple Reminders (web version), so nothing is sent twice. */
+  reminderKeys: string[];
 }

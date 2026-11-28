@@ -360,3 +360,33 @@ describe('widget data for the new widgets', () => {
     expect(s.wheel.spheres[0]).toMatchObject({ short: 'Здоровье', score: 5, color: '#d9822b' });
   });
 });
+
+describe('Apple Reminders export (web version)', () => {
+  const { remindersToSend, shortcutUrl, markSent } = require('./reminders');
+
+  it('sends open tasks with a time once, marks important and timeless ones get the morning time', () => {
+    let d = data(
+      [goal()],
+      [
+        task({ priority: 'high', times: ['10:00', '15:00'], note: 'Тема: уход' }),
+        task({ id: 'w', goalId: null, sphereId: 'health', title: 'Вода', repeat: { n: 1, u: 'd' }, date: '2026-11-01' }),
+        task({ id: 'x', goalId: null, title: 'Сделано', done: true, doneLog: ['2026-11-26'] }),
+      ],
+    );
+    const items = remindersToSend(d, '2026-11-26', 2);
+    expect(items.map((i: { title: string; due: string }) => [i.title, i.due])).toEqual([
+      ['🔥 📸 Снять 3 рилса', '2026-11-26 10:00'],
+      ['💚 Вода', '2026-11-26 08:30'],
+      ['💚 Вода', '2026-11-27 08:30'],
+    ]);
+    expect(items[0].notes).toBe('Тема: уход\nЕщё в 15:00\nЦель: Запустить Инстаграм');
+    expect(items[0].list).toBe('Инстаграм');
+    expect(shortcutUrl(items)).toMatch(/^shortcuts:\/\/run-shortcut\?name=%D0%A1%D0%9A%D0%A0&input=text&text=%7B%22items/);
+
+    d = markSent(d, items.map((i: { key: string }) => i.key), '2026-11-26');
+    expect(remindersToSend(d, '2026-11-26', 2)).toEqual([]);
+    // a changed time goes out again
+    d = { ...d, tasks: d.tasks.map((t) => (t.id === 't1' ? { ...t, times: ['11:00'] } : t)) };
+    expect(remindersToSend(d, '2026-11-26', 2).map((i: { due: string }) => i.due)).toEqual(['2026-11-26 11:00']);
+  });
+});

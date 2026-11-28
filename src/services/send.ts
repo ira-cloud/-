@@ -1,5 +1,5 @@
 import * as SMS from 'expo-sms';
-import { Linking, Share } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
 import type { Task } from '../model/types';
 
 const digits = (phone: string) => phone.replace(/[^+\d]/g, '');
@@ -12,6 +12,12 @@ const digits = (phone: string) => phone.replace(/[^+\d]/g, '');
 export async function sendPrepared(t: Pick<Task, 'phone' | 'message' | 'channel'>): Promise<boolean> {
   const text = t.message.trim();
   const phone = t.phone ? digits(t.phone) : '';
+
+  if (t.channel === 'sms' && Platform.OS === 'web') {
+    // iPhone Safari opens Messages with number and text from an sms: link
+    await Linking.openURL(`sms:${phone}&body=${encodeURIComponent(text)}`);
+    return false;
+  }
 
   if (t.channel === 'sms' && (await SMS.isAvailableAsync())) {
     const { result } = await SMS.sendSMSAsync(phone ? [phone] : [], text);

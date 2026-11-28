@@ -31,6 +31,7 @@ export const emptyData = (): AppData => ({
   settings: { ...DEFAULT_SETTINGS },
   wheel: { ...DEFAULT_WHEEL },
   wheelHistory: [],
+  reminderKeys: [],
 });
 
 /** Sticky-note colors for the widget and cards. */

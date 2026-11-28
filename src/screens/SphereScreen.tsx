@@ -1,5 +1,6 @@
+import { confirmAction } from '../ui/dialog';
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { lastDone } from '../engine/agenda';
 import { addDays, humanDay } from '../engine/dates';
 import { fromDoneDue, nextAfter, repeatLabel } from '../engine/recurrence';
@@ -102,17 +103,10 @@ export function SphereScreen({ sphereId, onBack, onEditTask }: { sphereId: strin
         <Pressable
           style={{ marginTop: 16 }}
           onPress={() =>
-            Alert.alert('Удалить вкладку?', 'Дела останутся в сфере, без вкладки.', [
-              { text: 'Отмена', style: 'cancel' },
-              {
-                text: 'Удалить',
-                style: 'destructive',
-                onPress: () => {
-                  update((d) => deleteTab(d, s.id, tab));
-                  setTab(null);
-                },
-              },
-            ])
+            confirmAction('Удалить вкладку?', 'Дела останутся в сфере, без вкладки.', 'Удалить', () => {
+              update((d) => deleteTab(d, s.id, tab));
+              setTab(null);
+            })
           }
         >
           <Text style={{ color: C.warn, textAlign: 'center' }}>Удалить вкладку</Text>

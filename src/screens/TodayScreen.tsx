@@ -5,6 +5,7 @@ import { addDays, fromISO, humanDay, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
 import { moveTask, toggleDone } from '../store/actions';
 import { sendPrepared } from '../services/send';
+import { SendToRemindersButton } from './WebTools';
 import { useStore } from '../store/Store';
 import { C, Card, Check, Empty, Row, T } from '../ui/kit';
 import { Sticky } from '../ui/Sticky';
@@ -22,7 +23,10 @@ export function TodayScreen({ onEditTask, onOpenGoal }: { onEditTask: (d: TaskDr
     const actions: [string, () => void][] = [['Изменить', () => onEditTask({ task: t })]];
     if (!t.repeat) actions.push(['Перенести на завтра', () => update((d) => moveTask(d, t.id, addDays(today, 1)))]);
     if (t.goalId) actions.push(['Открыть цель', () => onOpenGoal(t.goalId!)]);
-    if (Platform.OS === 'ios') {
+    if (Platform.OS === 'web') {
+      // the web has no action sheet: open the task, «на завтра» is in the editor
+      onEditTask({ task: t });
+    } else if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions({ options: [...actions.map((a) => a[0]), 'Отмена'], cancelButtonIndex: actions.length, title: t.title }, (i) =>
         actions[i]?.[1](),
       );
@@ -58,6 +62,10 @@ export function TodayScreen({ onEditTask, onOpenGoal }: { onEditTask: (d: TaskDr
           );
         })}
       </ScrollView>
+
+      <View style={{ paddingHorizontal: 16 }}>
+        <SendToRemindersButton />
+      </View>
 
       {pinned.length && day === today ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 18, paddingTop: 4 }}>

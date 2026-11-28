@@ -1,5 +1,6 @@
+import { confirmAction } from '../ui/dialog';
 import React, { useEffect, useState } from 'react';
-import { Alert, Switch, Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import type { Goal } from '../model/types';
 import { addDays } from '../engine/dates';
 import { addGoal, deleteGoal, updateGoal } from '../store/actions';
@@ -64,18 +65,11 @@ export function GoalEditor({ draft, onClose, onDeleted }: { draft: GoalDraft | n
   };
 
   const remove = () =>
-    Alert.alert('Удалить цель?', 'Все её шаги тоже удалятся.', [
-      { text: 'Отмена', style: 'cancel' },
-      {
-        text: 'Удалить',
-        style: 'destructive',
-        onPress: () => {
-          update((d) => deleteGoal(d, editing!.id));
-          onClose();
-          onDeleted?.();
-        },
-      },
-    ]);
+    confirmAction('Удалить цель?', 'Все её шаги тоже удалятся.', 'Удалить', () => {
+      update((d) => deleteGoal(d, editing!.id));
+      onClose();
+      onDeleted?.();
+    });
 
   return (
     <Sheet visible={!!draft} title={editing ? 'Цель' : 'Новая цель'} onClose={onClose} onSave={save} canSave={!!title.trim() && !!sphereId}>

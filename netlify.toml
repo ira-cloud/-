@@ -1,0 +1,13 @@
+# Netlify builds the web version of СКР from this repository.
+[build]
+  command = "npx expo export -p web"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# one page app: every path opens index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

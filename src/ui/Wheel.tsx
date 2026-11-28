@@ -1,8 +1,12 @@
+import { Platform } from 'react-native';
 import React from 'react';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import type { WheelKey } from '../model/types';
 import { BLOCKS, WHEEL, wheelAvg } from '../model/wheel';
 import { C } from './kit';
+
+/** SVG text falls back to a serif font in browsers; match the app's system font. */
+const FONT = Platform.OS === 'web' ? '-apple-system, system-ui, Helvetica, sans-serif' : undefined;
 
 const R0 = 44;
 const W = 11;
@@ -40,17 +44,17 @@ export function Wheel({ scores, onScore, size = 360 }: { scores: Record<WheelKey
                 onPress={onScore ? () => onScore(s.key, v) : undefined}
               />
             ))}
-            <SvgText x={x} y={y + 4} textAnchor={anchor} fill={b.color} fontSize={13} fontWeight="700">
+            <SvgText fontFamily={FONT} x={x} y={y + 4} textAnchor={anchor} fill={b.color} fontSize={13} fontWeight="700">
               {`${j + 1}. ${s.short} ${sc}`}
             </SvgText>
           </G>
         );
       })}
       <Circle r={R0 - 3} fill={C.card} />
-      <SvgText y={2} textAnchor="middle" fill={C.ink} fontSize={24} fontWeight="800">
+      <SvgText fontFamily={FONT} y={2} textAnchor="middle" fill={C.ink} fontSize={24} fontWeight="800">
         {avg}
       </SvgText>
-      <SvgText y={18} textAnchor="middle" fill={C.muted} fontSize={11}>
+      <SvgText fontFamily={FONT} y={18} textAnchor="middle" fill={C.muted} fontSize={11}>
         из 10
       </SvgText>
     </Svg>

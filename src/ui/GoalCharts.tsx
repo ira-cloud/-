@@ -1,9 +1,13 @@
+import { Platform } from 'react-native';
 import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Line, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
 import type { GoalPath, PathStatus } from '../engine/progress';
 import { daysBetween, fromISO } from '../engine/dates';
 import { C, T } from './kit';
+
+/** SVG text falls back to a serif font in browsers; match the app's system font. */
+const FONT = Platform.OS === 'web' ? '-apple-system, system-ui, Helvetica, sans-serif' : undefined;
 
 export const STATUS_COLOR: Record<PathStatus, string> = {
   done: '#3c8f4c',
@@ -48,13 +52,21 @@ export function GoalTrack({ path, accent }: { path: GoalPath; accent: string }) 
         <Circle cx={X(0)} cy={y} r={6} fill={C.card} stroke={C.ink} strokeWidth={2} />
         <Circle cx={X(100)} cy={y} r={6} fill={C.card} stroke={C.ink} strokeWidth={2} />
         <Circle cx={nowX} cy={y} r={8} fill={accent} stroke="#fff" strokeWidth={2.5} />
-        <SvgText x={Math.min(Math.max(nowX, 60), W - 60)} y={y - 16} textAnchor="middle" fill={C.ink} fontSize={12} fontWeight="800">
+        <SvgText
+          fontFamily={FONT}
+          x={nowX < W / 2 ? Math.max(nowX - 8, 2) : Math.min(nowX + 8, W - 2)}
+          y={y - 16}
+          textAnchor={nowX < W / 2 ? 'start' : 'end'}
+          fill={C.ink}
+          fontSize={12}
+          fontWeight="800"
+        >
           {`Вы здесь: ${path.nowLabel}`}
         </SvgText>
-        <SvgText x={X(0)} y={y + 24} textAnchor="start" fill={C.muted} fontSize={11}>
+        <SvgText fontFamily={FONT} x={X(0)} y={y + 24} textAnchor="start" fill={C.muted} fontSize={11}>
           {`А · ${path.aLabel}`}
         </SvgText>
-        <SvgText x={X(100)} y={y + 24} textAnchor="end" fill={C.muted} fontSize={11}>
+        <SvgText fontFamily={FONT} x={X(100)} y={y + 24} textAnchor="end" fill={C.muted} fontSize={11}>
           {`Б · ${path.bLabel}`}
         </SvgText>
       </Svg>
@@ -88,7 +100,7 @@ export function BurnUp({ path, accent, today }: { path: GoalPath; accent: string
       {[0, 50, 100].map((v) => (
         <React.Fragment key={v}>
           <Line x1={ml} x2={W - mr} y1={Y(v)} y2={Y(v)} stroke={C.line} strokeWidth={1} />
-          <SvgText x={ml - 6} y={Y(v) + 4} textAnchor="end" fill={C.muted} fontSize={10}>{`${v}%`}</SvgText>
+          <SvgText fontFamily={FONT} x={ml - 6} y={Y(v) + 4} textAnchor="end" fill={C.muted} fontSize={10}>{`${v}%`}</SvgText>
         </React.Fragment>
       ))}
       {lagArea ? <Polygon points={lagArea} fill={col} fillOpacity={0.14} /> : null}
@@ -97,14 +109,14 @@ export function BurnUp({ path, accent, today }: { path: GoalPath; accent: string
         <Line x1={X(last.date)} y1={Y(last.pct)} x2={X(path.forecast)} y2={Y(100)} stroke={col} strokeWidth={2} strokeDasharray="2 5" strokeLinecap="round" />
       ) : null}
       <Line x1={X(today)} x2={X(today)} y1={mt - 6} y2={H - mb} stroke={C.muted} strokeWidth={1} strokeDasharray="2 3" />
-      <SvgText x={X(today)} y={mt - 10} textAnchor="middle" fill={C.muted} fontSize={10}>сегодня</SvgText>
+      <SvgText fontFamily={FONT} x={X(today)} y={mt - 10} textAnchor="middle" fill={C.muted} fontSize={10}>сегодня</SvgText>
       <Polyline points={factPts} fill="none" stroke={accent} strokeWidth={2.5} strokeLinejoin="round" />
       <Circle cx={X(path.end)} cy={Y(100)} r={6} fill={C.card} stroke={C.ink} strokeWidth={2} />
-      <SvgText x={X(path.end) + 9} y={Y(100) - 4} fill={C.ink} fontSize={11} fontWeight="700">Точка Б</SvgText>
-      <SvgText x={X(path.end) + 9} y={Y(100) + 10} fill={C.muted} fontSize={10}>{short(path.end)}</SvgText>
+      <SvgText fontFamily={FONT} x={X(path.end) + 9} y={Y(100) - 4} fill={C.ink} fontSize={11} fontWeight="700">Точка Б</SvgText>
+      <SvgText fontFamily={FONT} x={X(path.end) + 9} y={Y(100) + 10} fill={C.muted} fontSize={10}>{short(path.end)}</SvgText>
       <Circle cx={X(last.date)} cy={Y(last.pct)} r={6} fill={accent} stroke="#fff" strokeWidth={2} />
-      <SvgText x={X(last.date) + 9} y={Y(last.pct) + 14} fill={C.ink} fontSize={11} fontWeight="700">{`${path.pct}%`}</SvgText>
-      <SvgText x={X(path.start)} y={H - 8} fill={C.muted} fontSize={10}>{short(path.start)}</SvgText>
+      <SvgText fontFamily={FONT} x={X(last.date) + 9} y={Y(last.pct) + 14} fill={C.ink} fontSize={11} fontWeight="700">{`${path.pct}%`}</SvgText>
+      <SvgText fontFamily={FONT} x={X(path.start)} y={H - 8} fill={C.muted} fontSize={10}>{short(path.start)}</SvgText>
     </Svg>
   );
 }
@@ -113,7 +125,7 @@ export function BurnUp({ path, accent, today }: { path: GoalPath; accent: string
 export function paceText(path: GoalPath): string {
   if (path.pct >= 100) return 'Цель достигнута 🎉';
   const head = `Сделано ${path.pct}%${path.plan !== null ? `, по плану на сегодня ${path.plan}%` : ''}.`;
-  if (!path.forecast) return `${head} Темп пока нулевой: отметь первый шаг или внеси значение.`;
+  if (!path.forecast) return path.pct > 0 ? `${head} Прогноз финиша появится через неделю пути.` : `${head} Темп пока нулевой: отметь первый шаг или внеси значение.`;
   if (!path.end) return `${head} При текущем темпе финиш ${short(path.forecast)}.`;
   return path.forecast <= path.end
     ? `${head} При текущем темпе успеешь к ${short(path.forecast)}, раньше срока.`

@@ -37,6 +37,16 @@
       "@bacons/apple-targets"
     ],
     "owner": "irinagrs-team",
-    "scheme": "skr"
+    "scheme": "skr",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "СКР",
+      "shortName": "СКР",
+      "themeColor": "#FBF7F0",
+      "backgroundColor": "#FBF7F0",
+      "lang": "ru"
+    }
   }
 }

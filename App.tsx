@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoalEditor, GoalDraft } from './src/screens/GoalEditor';
 import { GoalScreen } from './src/screens/GoalScreen';
@@ -33,6 +33,7 @@ function Main() {
 
   // ask once on first launch, then plan the reminders
   useEffect(() => {
+    if (Platform.OS === 'web') return; // the web version reminds through Apple Reminders instead
     ensurePermission().then((ok) => ok && resync());
   }, [resync]);
 
@@ -53,6 +54,7 @@ function Main() {
         setGoalId(null);
       }
     };
+    if (Platform.OS === 'web') return;
     Notifications.getLastNotificationResponseAsync().then(open);
     const sub = Notifications.addNotificationResponseReceivedListener(open);
     return () => sub.remove();
@@ -72,6 +74,11 @@ function Main() {
       setGoalId(null);
     };
     Linking.getInitialURL().then(handle);
+    // web: a link from Apple Reminders like …#send-<taskId> opens the prepared message
+    if (Platform.OS === 'web' && window.location.hash.startsWith('#send-')) {
+      setSendId(decodeURIComponent(window.location.hash.slice(6)));
+      history.replaceState(null, '', window.location.pathname);
+    }
     const sub = Linking.addEventListener('url', (e) => handle(e.url));
     return () => sub.remove();
   }, []);

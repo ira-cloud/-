@@ -1,6 +1,8 @@
 import * as Notifications from 'expo-notifications';
+import { confirmAction, notice } from '../ui/dialog';
+import { WebSettings } from './WebTools';
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import type { Sphere } from '../model/types';
 import { planNotifications } from '../engine/schedule';
 import { deleteSphere, newId, upsertSphere } from '../store/actions';
@@ -19,6 +21,7 @@ export function SettingsScreen() {
   const [sphere, setSphere] = useState<Sphere | null>(null);
 
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     Notifications.getPermissionsAsync().then((p) => setPerm(p.granted ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied'));
   }, []);
 
@@ -36,6 +39,10 @@ export function SettingsScreen() {
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={[T.h1, { marginBottom: 16 }]}>Настройки</Text>
 
+      {Platform.OS === 'web' ? (
+        <WebSettings />
+      ) : (
+        <>
       <Text style={[T.label, { marginBottom: 8 }]}>Уведомления</Text>
       <Card style={{ marginBottom: 20 }}>
         {perm !== 'granted' ? (
@@ -74,6 +81,9 @@ export function SettingsScreen() {
         </Row>
       </Card>
 
+        </>
+      )}
+
       <Text style={[T.label, { marginBottom: 8 }]}>Сферы жизни</Text>
       <Card style={{ marginBottom: 20, paddingVertical: 4 }}>
         {data.spheres
@@ -98,6 +108,8 @@ export function SettingsScreen() {
         </Pressable>
       </Card>
 
+      {Platform.OS !== 'web' ? (
+        <>
       <Text style={[T.label, { marginBottom: 8 }]}>Стикеры на экране</Text>
       <Card>
         <Text style={[T.body, { lineHeight: 22 }]}>
@@ -108,6 +120,9 @@ export function SettingsScreen() {
           На стикеры попадают цели с 📌.
         </Text>
       </Card>
+
+        </>
+      ) : null}
 
       <Text style={[T.label, { marginBottom: 8, marginTop: 20 }]}>Сообщения без нажатий</Text>
       <Card>
@@ -185,11 +200,11 @@ function SphereEditor({ sphere, onClose }: { sphere: Sphere | null; onClose: () 
           kind="danger"
           onPress={() =>
             used
-              ? Alert.alert('Нельзя удалить', 'В сфере есть цели или дела. Сначала перенеси или удали их.')
-              : Alert.alert('Удалить сферу?', name, [
-                  { text: 'Отмена', style: 'cancel' },
-                  { text: 'Удалить', style: 'destructive', onPress: () => { update((d) => deleteSphere(d, sphere!.id)); onClose(); } },
-                ])
+              ? notice('Нельзя удалить', 'В сфере есть цели или дела. Сначала перенеси или удали их.')
+              : confirmAction('Удалить сферу?', name, 'Удалить', () => {
+                  update((d) => deleteSphere(d, sphere!.id));
+                  onClose();
+                })
           }
         />
       ) : null}
