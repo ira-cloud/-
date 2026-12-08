@@ -4,6 +4,8 @@ import { Pressable, Switch, Text, View } from 'react-native';
 import type { Channel, HHMM, Priority, Repeat, Task, TaskKind } from '../model/types';
 import { fillTemplate, MESSAGE_TEMPLATES } from '../model/templates';
 import { sendPrepared } from '../services/send';
+import { photosSupported } from '../services/photos';
+import { PhotoStrip } from '../ui/Photos';
 import { addDays, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
 import { addTask, deleteTask, moveTask, updateTask } from '../store/actions';
@@ -66,6 +68,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   const [who, setWho] = useState('');
   const [tabId, setTabId] = useState<string | null>(null);
   const [warn, setWarn] = useState<Task['warn']>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
 
   useEffect(() => {
     if (!draft) return;
@@ -86,6 +89,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
     setWho('');
     setTabId(t?.tabId ?? draft.tabId ?? null);
     setWarn(t?.warn ?? null);
+    setPhotos(t?.photos ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
@@ -108,6 +112,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
       channel,
       tabId: data.spheres.find((x) => x.id === sphereId)?.tabs.some((x) => x.id === tabId) ? tabId : null,
       warn,
+      photos,
     };
     update((d) => (editing ? updateTask(d, editing.id, fields) : addTask(d, fields, today)));
     onClose();
@@ -135,6 +140,12 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
       <Field label="Подробности">
         <Input value={note} onChangeText={setNote} placeholder="Дозировка, что купить, ссылка…" multiline />
       </Field>
+
+      {photosSupported || photos.length ? (
+        <Field label="Фото">
+          <PhotoStrip ids={photos} onChange={setPhotos} />
+        </Field>
+      ) : null}
 
       <Field label="Важность">
         <Chips>

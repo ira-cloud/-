@@ -16,7 +16,7 @@ export function migrate(raw: unknown): AppData {
       Array.isArray(r.spheres) && r.spheres.length
         ? r.spheres.map((s) => ({ ...s, wheel: s.wheel === undefined ? DEFAULT_SPHERES.find((d) => d.id === s.id)?.wheel ?? null : s.wheel, tabs: s.tabs ?? [] }))
         : base.spheres,
-    goals: Array.isArray(r.goals) ? r.goals.map((g) => ({ ...g, start: g.start ?? null, measure: g.measure ?? null })) : [],
+    goals: Array.isArray(r.goals) ? r.goals.map((g) => ({ ...g, start: g.start ?? null, measure: g.measure ?? null, photos: g.photos ?? [] })) : [],
     tasks: Array.isArray(r.tasks)
       ? r.tasks.map((t) => ({
           ...t,
@@ -27,6 +27,7 @@ export function migrate(raw: unknown): AppData {
           message: t.message ?? '',
           channel: t.channel ?? 'sms',
           tabId: t.tabId ?? null,
+          photos: t.photos ?? [],
           warn: t.warn ?? null,
           moved: t.moved ?? 0,
           times: t.times ?? [],

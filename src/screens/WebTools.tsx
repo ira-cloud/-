@@ -2,6 +2,7 @@ import React, { useSyncExternalStore } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import { markSent, remindersPayload, remindersToSend, SHORTCUT_URL } from '../engine/reminders';
 import { migrate } from '../store/persist';
+import { getPhoto, putPhoto } from '../services/photos';
 import { useStore } from '../store/Store';
 import { notice } from '../ui/dialog';
 import { Button, C, Card, T } from '../ui/kit';
@@ -94,8 +95,13 @@ export function WebSettings() {
       if (!f) return;
       f.text().then((txt) => {
         try {
-          const d = migrate(JSON.parse(txt));
-          if (window.confirm(`Заменить данные копией? Целей: ${d.goals.length}, дел: ${d.tasks.length}.`)) update(() => d);
+          const raw = JSON.parse(txt);
+          // a backup is { data, photos } since photos were added; older backups are the data itself
+          const d = migrate(raw.data ?? raw);
+          const photos: Record<string, string> = raw.photos ?? {};
+          if (window.confirm(`Заменить данные копией? Целей: ${d.goals.length}, дел: ${d.tasks.length}, фото: ${Object.keys(photos).length}.`)) {
+            Promise.all(Object.entries(photos).map(([id, url]) => putPhoto(id, url))).then(() => update(() => d));
+          }
         } catch {
           notice('Не получилось', 'Это не файл копии СКР.');
         }
@@ -159,9 +165,21 @@ export function WebSettings() {
       <Text style={[T.label, { marginBottom: 8 }]}>Копия данных</Text>
       <Card style={{ marginBottom: 20 }}>
         <Text style={[T.body, { marginBottom: 10, lineHeight: 22 }]}>
-          Всё хранится только в этом телефоне, внутри СКР. Раз в неделю сохраняй копию в «Файлы»: если очистить Safari, данные пропадут.
+          Всё хранится только в этом телефоне, внутри СКР. Раз в неделю сохраняй копию в «Файлы» (вместе с фото): если очистить Safari, данные пропадут.
         </Text>
-        <Button title="💾 Сохранить копию" onPress={() => download(`СКР-копия-${today}.json`, JSON.stringify(data))} style={{ marginBottom: 10 }} />
+        <Button
+          title="💾 Сохранить копию"
+          onPress={async () => {
+            const ids = [...data.tasks.flatMap((t) => t.photos), ...data.goals.flatMap((g) => g.photos)];
+            const photos: Record<string, string> = {};
+            for (const id of ids) {
+              const url = await getPhoto(id);
+              if (url) photos[id] = url;
+            }
+            download(`СКР-копия-${today}.json`, JSON.stringify({ data, photos }));
+          }}
+          style={{ marginBottom: 10 }}
+        />
         <Button title="Восстановить из копии" kind="ghost" onPress={restore} />
       </Card>
     </>

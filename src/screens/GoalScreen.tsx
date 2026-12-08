@@ -5,6 +5,8 @@ import { countdown, daysBetween, humanDay } from '../engine/dates';
 import { doneOn, repeatLabel } from '../engine/recurrence';
 import { logMeasure, toggleDone, updateGoal } from '../store/actions';
 import { goalPath } from '../engine/progress';
+import { photosSupported } from '../services/photos';
+import { PhotoStrip } from '../ui/Photos';
 import { BurnUp, GoalTrack, paceText, StatusPill } from '../ui/GoalCharts';
 import { useStore } from '../store/Store';
 import { Button, C, Card, Check, Empty, Input, Row, T } from '../ui/kit';
@@ -56,6 +58,13 @@ export function GoalScreen({ goalId, onBack, onEditGoal, onEditTask }: { goalId:
             </View>
           ))}
       </Row>
+
+      {photosSupported || goal.photos.length ? (
+        <View style={{ marginTop: 14 }}>
+          <Text style={[T.label, { marginBottom: 6 }]}>Картинки к цели</Text>
+          <PhotoStrip ids={goal.photos} size={96} onChange={(ids) => update((d) => updateGoal(d, goal.id, { photos: ids }))} />
+        </View>
+      ) : null}
 
       <Card style={{ marginTop: 16 }}>
         <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>

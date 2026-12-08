@@ -2,24 +2,13 @@ import { confirmAction } from '../ui/dialog';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { lastDone } from '../engine/agenda';
-import { addDays, humanDay } from '../engine/dates';
-import { fromDoneDue, nextAfter, repeatLabel } from '../engine/recurrence';
-import type { Task } from '../model/types';
+import { humanDay } from '../engine/dates';
+import { repeatLabel } from '../engine/recurrence';
+import { nextDue as nextDate } from '../engine/folders';
 import { addTab, deleteTab, toggleDone } from '../store/actions';
 import { useStore } from '../store/Store';
 import { Button, C, Card, Check, Chip, Chips, Empty, Input, Row, T } from '../ui/kit';
 import type { TaskDraft } from './TaskEditor';
-
-/** Next date a task is due, for the list: one-offs their date, repeats their next undone date. */
-const nextDate = (t: Task, today: string): string | null => {
-  if (!t.date) return null;
-  if (!t.repeat) return t.done ? null : t.date;
-  if (t.repeat.fromDone) return fromDoneDue(t);
-  if (t.date >= today && !t.doneLog.includes(t.date)) return t.date;
-  let d = t.date < today ? nextAfter(t.repeat, t.date, addDays(today, -1)) : t.date;
-  for (let i = 0; i < 50 && t.doneLog.includes(d); i++) d = nextAfter(t.repeat, t.date, d);
-  return d;
-};
 
 /** A sphere as a «раздел» of the pult: tabs with lists, repeats, last time done. */
 export function SphereScreen({ sphereId, onBack, onEditTask }: { sphereId: string; onBack: () => void; onEditTask: (d: TaskDraft) => void }) {

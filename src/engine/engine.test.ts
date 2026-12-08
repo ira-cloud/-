@@ -14,6 +14,7 @@ const goal = (p: Partial<Goal> = {}): Goal => ({
   note: '',
   start: null,
   measure: null,
+  photos: [],
   deadline: null,
   pinned: true,
   nudgeDays: null,
@@ -35,6 +36,7 @@ const task = (p: Partial<Task> = {}): Task => ({
   channel: 'sms',
   tabId: null,
   warn: null,
+  photos: [],
   moved: 0,
   date: '2026-11-26',
   times: [],
@@ -388,5 +390,42 @@ describe('Apple Reminders export (web version)', () => {
     // a changed time goes out again
     d = { ...d, tasks: d.tasks.map((t) => (t.id === 't1' ? { ...t, times: ['11:00'] } : t)) };
     expect(remindersToSend(d, '2026-11-26', 2).map((i: { due: string }) => i.due)).toEqual(['2026-11-26 11:00']);
+  });
+});
+
+describe('folders', () => {
+  const { folders, dueLabel } = require('./folders');
+
+  it('puts overdue and important-today on fire, sorts by urgency, undated last, done for a week', () => {
+    const d = data(
+      [goal()],
+      [
+        task({ id: 'late', title: 'Просрочено', date: '2026-11-20', priority: 'low' }),
+        task({ id: 'hot', title: 'Важно сегодня', date: '2026-11-26', priority: 'high' }),
+        task({ id: 'h2', title: 'Важно в пятницу', date: '2026-11-27', priority: 'high' }),
+        task({ id: 'h3', title: 'Важно без даты', date: null, priority: 'high' }),
+        task({ id: 'h1', title: 'Важно завтра утром', date: '2026-11-27', times: ['08:00'], priority: 'high' }),
+        task({ id: 'n', title: 'Вода', goalId: null, sphereId: 'health', repeat: { n: 1, u: 'd' }, date: '2026-11-01', doneLog: ['2026-11-26'] }),
+        task({ id: 'ok', title: 'Сделано вчера', done: true, doneLog: ['2026-11-25'] }),
+        task({ id: 'old', title: 'Сделано давно', done: true, doneLog: ['2026-11-01'] }),
+      ],
+    );
+    const f = folders(d, '2026-11-26', 'priority');
+    const titles = (k: string) => f.find((x: { key: string }) => x.key === k).items.map((x: { task: { title: string } }) => x.task.title);
+    expect(titles('fire')).toEqual(['Просрочено', 'Важно сегодня']);
+    expect(titles('high')).toEqual(['Важно завтра утром', 'Важно в пятницу', 'Важно без даты']);
+    expect(titles('normal')).toEqual(['Вода']); // done today → next is tomorrow
+    expect(titles('done')).toEqual(['Сделано вчера']);
+    const late = f[0].items[0];
+    expect(dueLabel(late)).toBe('просрочено 6 дн.');
+    expect(dueLabel(f.find((x: { key: string }) => x.key === 'normal').items[0])).toBe('завтра');
+  });
+
+  it('groups by spheres and goals too', () => {
+    const d = data([goal()], [task(), task({ id: 'x', goalId: null, sphereId: 'health', title: 'Анализы' })]);
+    const bySphere = folders(d, '2026-11-26', 'spheres');
+    expect(bySphere.find((x: { key: string }) => x.key === 'health').items).toHaveLength(1);
+    const byGoal = folders(d, '2026-11-26', 'goals');
+    expect(byGoal.map((x: { title: string }) => x.title)).toEqual(['📸 Запустить Инстаграм', 'Без цели', 'Сделано']);
   });
 });

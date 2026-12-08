@@ -10,6 +10,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TaskDraft, TaskEditor } from './src/screens/TaskEditor';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { PersonalScreen } from './src/screens/PersonalScreen';
+import { FoldersScreen } from './src/screens/FoldersScreen';
 import { SphereScreen } from './src/screens/SphereScreen';
 import { ensurePermission } from './src/services/notifications';
 import { StoreProvider, useStore } from './src/store/Store';
@@ -18,7 +19,7 @@ import { applyWidgetMarks } from './src/store/actions';
 import { toISO } from './src/engine/dates';
 import { C } from './src/ui/kit';
 
-type Tab = 'today' | 'goals' | 'personal' | 'settings';
+type Tab = 'today' | 'folders' | 'goals' | 'personal' | 'settings';
 
 function Main() {
   const { data, ready, resync, update } = useStore();
@@ -121,6 +122,7 @@ function Main() {
         {tab === 'goals' && !goalId && !sphereId ? <GoalsScreen onOpenGoal={setGoalId} onNewGoal={setGoalDraft} onOpenSphere={setSphereId} /> : null}
         {tab === 'goals' && !goalId && sphereId ? <SphereScreen sphereId={sphereId} onBack={() => setSphereId(null)} onEditTask={setTaskDraft} /> : null}
         {tab === 'personal' ? <PersonalScreen onEditTask={setTaskDraft} /> : null}
+        {tab === 'folders' ? <FoldersScreen onEditTask={setTaskDraft} /> : null}
         {tab === 'goals' && goalId ? (
           <GoalScreen goalId={goalId} onBack={() => setGoalId(null)} onEditGoal={setGoalDraft} onEditTask={setTaskDraft} />
         ) : null}
@@ -157,6 +159,7 @@ function Main() {
         {(
           [
             ['today', '☀️', 'Сегодня'],
+            ['folders', '📁', 'Папки'],
             ['goals', '🎯', 'Цели'],
             ['personal', '⚖️', 'Личное'],
             ['settings', '⚙️', 'Настройки'],

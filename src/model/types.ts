@@ -41,6 +41,8 @@ export interface Goal {
   /** When the way to the goal starts (point A). Defaults to createdAt. */
   start: ISODate | null;
   deadline: ISODate | null;
+  /** Vision board: photo ids. */
+  photos: string[];
   /** Numbers for point A → point B. Without it progress is counted by steps. */
   measure: Measure | null;
   pinned: boolean;
@@ -97,6 +99,8 @@ export interface Task {
   channel: Channel;
   /** Tab inside its sphere. */
   tabId: string | null;
+  /** Photo ids (stored separately, see services/photos). */
+  photos: string[];
   /** Warn ahead of the date: "тревога за 2 недели до срока". */
   warn: { n: number; u: 'd' | 'w' | 'm' } | null;
   /** How many times a one-off task was moved to another day. Shown as «перенесено». */
