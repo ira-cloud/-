@@ -101,7 +101,7 @@ export function PersonalScreen({ onEditTask }: { onEditTask: (d: TaskDraft) => v
       <Card style={{ marginBottom: 16 }}>
         <Text style={T.h2}>Колесо баланса</Text>
         <Wheel scores={data.wheel} onScore={(k, v) => update((d) => setWheel(d, k, v, thisWeek))} />
-        <Text style={T.small}>Нажми на кольцо в сфере, чтобы поставить оценку от 1 до 10. Какая сфера приложения куда относится — в настройках сфер.</Text>
+        <Text style={T.small}>Нажми на кольцо в сфере, чтобы поставить оценку от 1 до 10. Какая папка в какую сферу колеса идёт — в папке → «Изменить».</Text>
       </Card>
 
       <Card>

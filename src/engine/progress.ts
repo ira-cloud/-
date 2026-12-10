@@ -2,6 +2,7 @@ import type { AppData, Goal, ISODate, WheelKey } from '../model/types';
 import { BLOCKS, WHEEL } from '../model/wheel';
 import { agenda } from './agenda';
 import { addDays, daysBetween } from './dates';
+import { wheelOf } from './tree';
 
 export type PathStatus = 'done' | 'ok' | 'behind' | 'late' | 'none';
 
@@ -98,9 +99,9 @@ export interface WeekBalance {
 
 /** "Баланс недели" from the pult: where this week's tasks go across the wheel's 4 blocks. */
 export function weekBalance(data: AppData, monday: ISODate, today: ISODate): WeekBalance {
-  const wheelOf = new Map(data.spheres.map((s) => [s.id, s.wheel]));
+  const wheelBy = new Map(data.spheres.map((s) => [s.id, wheelOf(data, s.id)]));
   const items = Array.from({ length: 7 }, (_, i) => agenda(data, addDays(monday, i), today)).flat();
-  const keyed = items.map((x) => ({ key: wheelOf.get(x.task.sphereId) ?? null, done: x.done })).filter((x) => x.key);
+  const keyed = items.map((x) => ({ key: wheelBy.get(x.task.sphereId) ?? null, done: x.done })).filter((x) => x.key);
   const blockOf = (k: WheelKey) => WHEEL.find((w) => w.key === k)!.block;
 
   const blocks = BLOCKS.map((b, i) => {

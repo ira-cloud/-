@@ -35,7 +35,8 @@ const activeGoalIds = (data: AppData) => new Set(data.goals.filter((g) => !g.don
 /** Tasks whose goal is still open (or that have no goal). */
 export const liveTasks = (data: AppData): Task[] => {
   const live = activeGoalIds(data);
-  return data.tasks.filter((t) => !t.goalId || live.has(t.goalId));
+  // notes («записи») are kept, not done: they never show up as things to do
+  return data.tasks.filter((t) => t.kind !== 'note' && (!t.goalId || live.has(t.goalId)));
 };
 
 /** Everything due on `day`, sorted: undone first, then by time. Overdue one-offs roll onto today only. */
@@ -71,7 +72,7 @@ export const someday = (data: AppData): Task[] => liveTasks(data).filter((t) => 
 
 /** Steps of a goal: done count over all non-repeating steps (repeating habits are not counted). */
 export function goalProgress(data: AppData, goalId: string): { done: number; total: number } {
-  const steps = data.tasks.filter((t) => t.goalId === goalId && !t.repeat);
+  const steps = data.tasks.filter((t) => t.goalId === goalId && !t.repeat && t.kind !== 'note');
   return { done: steps.filter((t) => t.done).length, total: steps.length };
 }
 
@@ -97,7 +98,7 @@ export function lastActivity(data: AppData, goal: Goal): ISODate {
 }
 
 export const sphereOf = (data: AppData, id: string): Sphere =>
-  data.spheres.find((s) => s.id === id) ?? { id, name: 'Без сферы', emoji: '•', color: '#999999', order: 999, wheel: null, tabs: [] };
+  data.spheres.find((s) => s.id === id) ?? { id, name: 'Без папки', emoji: '•', color: '#999999', order: 999, wheel: null, parentId: null };
 
 /** The most recent day the task was done ("последний раз"). */
 export const lastDone = (t: Task): ISODate | null => (t.doneLog.length ? t.doneLog[t.doneLog.length - 1] : null);

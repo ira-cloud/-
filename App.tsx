@@ -10,8 +10,9 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TaskDraft, TaskEditor } from './src/screens/TaskEditor';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { PersonalScreen } from './src/screens/PersonalScreen';
-import { FoldersScreen } from './src/screens/FoldersScreen';
-import { SphereScreen } from './src/screens/SphereScreen';
+import { UrgentScreen } from './src/screens/UrgentScreen';
+import { FolderScreen, FoldersHome } from './src/screens/FolderScreens';
+import { FolderDraft, FolderEditor } from './src/screens/FolderEditor';
 import { ensurePermission } from './src/services/notifications';
 import { StoreProvider, useStore } from './src/store/Store';
 import { sendPrepared } from './src/services/send';
@@ -19,7 +20,7 @@ import { applyWidgetMarks } from './src/store/actions';
 import { toISO } from './src/engine/dates';
 import { C } from './src/ui/kit';
 
-type Tab = 'today' | 'folders' | 'goals' | 'personal' | 'settings';
+type Tab = 'today' | 'urgent' | 'folders' | 'goals' | 'personal';
 
 function Main() {
   const { data, ready, resync, update } = useStore();
@@ -28,7 +29,9 @@ function Main() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('today');
   const [goalId, setGoalId] = useState<string | null>(null);
-  const [sphereId, setSphereId] = useState<string | null>(null);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [folderDraft, setFolderDraft] = useState<FolderDraft | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
   const [goalDraft, setGoalDraft] = useState<GoalDraft | null>(null);
 
@@ -104,36 +107,81 @@ function Main() {
   }
 
   const openGoal = (id: string) => {
+    setSettingsOpen(false);
     setTab('goals');
     setGoalId(id);
   };
 
+  const openFolder = (id: string | null) => {
+    setSettingsOpen(false);
+    setTab('folders');
+    setFolderId(id);
+  };
+
+  const parentOf = (id: string) => data.spheres.find((s) => s.id === id)?.parentId ?? null;
+
   const plus = () => {
-    if (tab === 'goals' && sphereId && !goalId) setTaskDraft({ sphereId, date: null });
+    if (tab === 'folders' && folderId) setTaskDraft({ sphereId: folderId, date: null });
+    else if (tab === 'folders') setFolderDraft({ parentId: null });
     else if (tab === 'goals' && !goalId) setGoalDraft({});
     else if (goalId && tab === 'goals') setTaskDraft({ goalId });
     else setTaskDraft({});
   };
 
+  // the gear sits on the top screens; detail screens have «Изменить» there
+  const atRoot = !settingsOpen && !(tab === 'folders' && folderId) && !(tab === 'goals' && goalId);
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
-        {tab === 'today' ? <TodayScreen onEditTask={setTaskDraft} onOpenGoal={openGoal} /> : null}
-        {tab === 'goals' && !goalId && !sphereId ? <GoalsScreen onOpenGoal={setGoalId} onNewGoal={setGoalDraft} onOpenSphere={setSphereId} /> : null}
-        {tab === 'goals' && !goalId && sphereId ? <SphereScreen sphereId={sphereId} onBack={() => setSphereId(null)} onEditTask={setTaskDraft} /> : null}
-        {tab === 'personal' ? <PersonalScreen onEditTask={setTaskDraft} /> : null}
-        {tab === 'folders' ? <FoldersScreen onEditTask={setTaskDraft} /> : null}
-        {tab === 'goals' && goalId ? (
-          <GoalScreen goalId={goalId} onBack={() => setGoalId(null)} onEditGoal={setGoalDraft} onEditTask={setTaskDraft} />
+        {settingsOpen ? (
+          <View style={{ flex: 1 }}>
+            <Pressable onPress={() => setSettingsOpen(false)} hitSlop={10} style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+              <Text style={{ color: C.accent, fontSize: 16 }}>‹ Назад</Text>
+            </Pressable>
+            <SettingsScreen />
+          </View>
+        ) : (
+          <>
+            {tab === 'today' ? <TodayScreen onEditTask={setTaskDraft} onOpenGoal={openGoal} /> : null}
+            {tab === 'urgent' ? <UrgentScreen onEditTask={setTaskDraft} /> : null}
+            {tab === 'folders' && !folderId ? <FoldersHome onOpen={setFolderId} onNewFolder={() => setFolderDraft({ parentId: null })} /> : null}
+            {tab === 'folders' && folderId ? (
+              <FolderScreen
+                folderId={folderId}
+                onOpen={setFolderId}
+                onBack={() => setFolderId(parentOf(folderId))}
+                onEditTask={setTaskDraft}
+                onEditFolder={setFolderDraft}
+                onNewGoal={setGoalDraft}
+                onOpenGoal={openGoal}
+              />
+            ) : null}
+            {tab === 'goals' && !goalId ? <GoalsScreen onOpenGoal={setGoalId} onNewGoal={setGoalDraft} onOpenSphere={openFolder} /> : null}
+            {tab === 'goals' && goalId ? (
+              <GoalScreen goalId={goalId} onBack={() => setGoalId(null)} onEditGoal={setGoalDraft} onEditTask={setTaskDraft} />
+            ) : null}
+            {tab === 'personal' ? <PersonalScreen onEditTask={setTaskDraft} /> : null}
+          </>
+        )}
+        {atRoot ? (
+          <Pressable
+            onPress={() => setSettingsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Настройки"
+            hitSlop={8}
+            style={{ position: 'absolute', top: insets.top + 8, right: 14, width: 40, height: 40, borderRadius: 20, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text style={{ fontSize: 18 }}>⚙️</Text>
+          </Pressable>
         ) : null}
-        {tab === 'settings' ? <SettingsScreen /> : null}
       </SafeAreaView>
 
-      {tab !== 'settings' ? (
+      {!settingsOpen ? (
         <Pressable
           onPress={plus}
           accessibilityRole="button"
-          accessibilityLabel={tab === 'goals' && !goalId && !sphereId ? 'Новая цель' : 'Новое дело'}
+          accessibilityLabel={tab === 'folders' && !folderId ? 'Новая папка' : tab === 'goals' && !goalId ? 'Новая цель' : 'Новое дело'}
           style={({ pressed }) => ({
             position: 'absolute',
             right: 20,
@@ -159,10 +207,10 @@ function Main() {
         {(
           [
             ['today', '☀️', 'Сегодня'],
+            ['urgent', '🔥', 'Срочное'],
             ['folders', '📁', 'Папки'],
             ['goals', '🎯', 'Цели'],
             ['personal', '⚖️', 'Личное'],
-            ['settings', '⚙️', 'Настройки'],
           ] as [Tab, string, string][]
         ).map(([k, icon, label]) => (
           <Pressable
@@ -170,10 +218,10 @@ function Main() {
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === k }}
             onPress={() => {
-              if (tab === k && k === 'goals') {
-                setGoalId(null);
-                setSphereId(null);
-              }
+              // tapping the open tab again goes back to its top
+              if (tab === k && k === 'goals') setGoalId(null);
+              if (tab === k && k === 'folders') setFolderId(null);
+              setSettingsOpen(false);
               setTab(k);
             }}
             style={{ flex: 1, alignItems: 'center', paddingVertical: 8 }}
@@ -186,6 +234,15 @@ function Main() {
 
       <TaskEditor draft={taskDraft} onClose={() => setTaskDraft(null)} />
       <GoalEditor draft={goalDraft} onClose={() => setGoalDraft(null)} onDeleted={() => setGoalId(null)} />
+      <FolderEditor
+        draft={folderDraft}
+        onClose={() => setFolderDraft(null)}
+        onCreated={(id) => {
+          // a new top-level folder opens right away
+          if (folderDraft && 'parentId' in folderDraft && folderDraft.parentId === null) openFolder(id);
+        }}
+        onDeleted={() => folderId && setFolderId(parentOf(folderId))}
+      />
       <StatusBar style="dark" />
     </View>
   );

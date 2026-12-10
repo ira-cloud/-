@@ -9,7 +9,7 @@ import type { TaskDraft } from './TaskEditor';
 
 const MODES: { key: FolderMode; label: string }[] = [
   { key: 'priority', label: 'По важности' },
-  { key: 'spheres', label: 'По сферам' },
+  { key: 'spheres', label: 'По папкам' },
   { key: 'goals', label: 'По целям' },
 ];
 
@@ -132,8 +132,8 @@ function FolderCard({ f, open, onToggleOpen, onEditTask }: { f: Folder; open: bo
   );
 }
 
-/** «Папки»: every task in folders by importance, sphere or goal; swipe left/right to change the grouping. */
-export function FoldersScreen({ onEditTask }: { onEditTask: (d: TaskDraft) => void }) {
+/** «Срочное»: every task in piles by importance, folder or goal, most urgent first; swipe left/right to change the grouping. */
+export function UrgentScreen({ onEditTask }: { onEditTask: (d: TaskDraft) => void }) {
   const { data, today } = useStore();
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
@@ -148,8 +148,8 @@ export function FoldersScreen({ onEditTask }: { onEditTask: (d: TaskDraft) => vo
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
-        <Text style={T.h1}>Папки</Text>
-        <Text style={[T.small, { marginBottom: 10 }]}>Нажми на папку, чтобы раскрыть. Внутри самое срочное сверху. Листай вбок, чтобы разложить по сферам или целям.</Text>
+        <Text style={T.h1}>Срочное</Text>
+        <Text style={[T.small, { marginBottom: 10 }]}>Все дела стопками. Нажми, чтобы раскрыть: самое срочное сверху. Листай вбок, чтобы разложить по папкам или целям.</Text>
         <View style={{ flexDirection: 'row', backgroundColor: C.line, borderRadius: 12, padding: 3, marginBottom: 10 }}>
           {MODES.map((m, i) => (
             <Pressable

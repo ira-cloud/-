@@ -5,6 +5,7 @@ import type { Goal } from '../model/types';
 import { addDays } from '../engine/dates';
 import { addGoal, deleteGoal, updateGoal } from '../store/actions';
 import { useStore } from '../store/Store';
+import { FolderPicker } from '../ui/FolderPicker';
 import { Button, Chip, Chips, DatePick, Field, Input, Row, Sheet, T } from '../ui/kit';
 
 export interface GoalDraft {
@@ -79,15 +80,8 @@ export function GoalEditor({ draft, onClose, onDeleted }: { draft: GoalDraft | n
       <Field label="Заметка-стикер">
         <Input value={note} onChangeText={setNote} placeholder="Зачем это мне, что важно помнить" multiline />
       </Field>
-      <Field label="Сфера">
-        <Chips>
-          {data.spheres
-            .slice()
-            .sort((a, b) => a.order - b.order)
-            .map((s) => (
-              <Chip key={s.id} label={`${s.emoji} ${s.name}`} color={s.color} active={s.id === sphereId} onPress={() => setSphereId(s.id)} />
-            ))}
-        </Chips>
+      <Field label="Папка">
+        <FolderPicker value={sphereId} onChange={setSphereId} />
       </Field>
       <Field label="Срок">
         <Chips>

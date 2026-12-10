@@ -2,6 +2,7 @@ import type { AppData, ISODate, Task } from '../model/types';
 import { liveTasks, sphereOf } from './agenda';
 import { addDays, daysBetween } from './dates';
 import { fromDoneDue, nextAfter } from './recurrence';
+import { childrenOf, withDescendants } from './tree';
 
 /** Next date a task is due: one-offs their date, repeats their next undone date. Null = no date or done. */
 export const nextDue = (t: Task, today: ISODate): ISODate | null => {
@@ -53,7 +54,7 @@ export function folders(data: AppData, today: ISODate, mode: FolderMode): Folder
   }
   const weekAgo = addDays(today, -7);
   const done: FolderItem[] = data.tasks
-    .filter((t) => !t.repeat && t.done && (t.doneLog[t.doneLog.length - 1] ?? '') >= weekAgo)
+    .filter((t) => t.kind !== 'note' && !t.repeat && t.done && (t.doneLog[t.doneLog.length - 1] ?? '') >= weekAgo)
     .map((t) => ({ task: t, due: t.doneLog[t.doneLog.length - 1] ?? null, inDays: null, done: true }))
     .sort((a, b) => (b.due ?? '').localeCompare(a.due ?? ''));
 
@@ -67,10 +68,10 @@ export function folders(data: AppData, today: ISODate, mode: FolderMode): Folder
       { key: 'low', title: 'Второстепенное', hint: 'когда будет время', color: '#8A8178', paper: '#EFEBE4', items: open.filter((x) => !burning(x) && x.task.priority === 'low') },
     ];
   } else if (mode === 'spheres') {
-    out = data.spheres
-      .slice()
-      .sort((a, b) => a.order - b.order)
-      .map((s) => ({ key: s.id, title: `${s.emoji} ${s.name}`, hint: '', color: s.color, paper: s.color + '1f', items: open.filter((x) => x.task.sphereId === s.id) }));
+    out = childrenOf(data, null).map((s) => {
+      const ids = withDescendants(data, s.id);
+      return { key: s.id, title: `${s.emoji} ${s.name}`, hint: '', color: s.color, paper: s.color + '1f', items: open.filter((x) => ids.has(x.task.sphereId)) };
+    });
   } else {
     const goals = data.goals.filter((g) => !g.doneAt);
     out = [

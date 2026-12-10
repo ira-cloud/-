@@ -101,23 +101,27 @@ export function planNotifications(data: AppData, now: Date, opts: Partial<PlanOp
 
   // 1b. "Тревога заранее": a heads-up N days / weeks / months before the date
   const warnTime = settings.morningOn ? shift(settings.morningTime, 30) : '10:00';
-  for (const t of liveTasks(data)) {
+  for (const t of data.tasks.filter((x) => x.kind === 'note' || liveTasks(data).includes(x))) {
     if (!t.warn || !t.date || t.warn.n <= 0) continue;
     const back = (d: string) => (t.warn!.u === 'm' ? addMonths(d, -t.warn!.n) : addDays(d, -(t.warn!.u === 'w' ? 7 : 1) * t.warn!.n));
     const ahead = t.warn.u === 'm' ? addMonths(last, t.warn.n) : addDays(last, (t.warn.u === 'w' ? 7 : 1) * t.warn.n);
-    const dates = (t.repeat ? taskDates(t, today, ahead) : !t.done && t.date >= today ? [t.date] : []).filter((d) => d > today);
+    const dates = (t.repeat && t.kind !== 'note' ? taskDates(t, today, ahead) : !t.done && t.date >= today ? [t.date] : []).filter((d) => d > today);
     const s = sphereOf(data, t.sphereId);
     const unit = { d: 'дн.', w: 'нед.', m: 'мес.' }[t.warn.u];
     for (const due of dates) {
       if (doneOn(t, due)) continue;
-      const day = back(due);
+      // the heads-up day already passed when the item was just added (паспорт истекает через 3 недели, тревога «за месяц»): warn today, once
+      const day = back(due) < today && t.createdAt === today ? today : back(due);
       if (day < today || day > last) continue;
       push({
         id: `warn:${t.id}:${due}`,
         kind: 'task',
         date: at(day, warnTime),
         title: `⚠️ Через ${t.warn.n} ${unit}: ${t.title}`,
-        body: `${s.emoji} Срок ${due.split('-').reverse().join('.')}. Запишись или подготовься заранее.`,
+        body:
+          t.kind === 'note'
+            ? `${s.emoji} ${due.split('-').reverse().join('.')} — дата в записи. Продли, обнови или подготовься заранее.`
+            : `${s.emoji} Срок ${due.split('-').reverse().join('.')}. Запишись или подготовься заранее.`,
         ref: { taskId: t.id },
       });
     }

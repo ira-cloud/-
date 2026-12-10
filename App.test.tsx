@@ -60,12 +60,24 @@ it('creates a goal, adds a step with a reminder, and schedules it', async () => 
   expect(screen.getAllByText(/Цель достигнута/).length).toBeGreaterThan(0);
   fireEvent.press(screen.getByText('‹ Назад'));
 
-  // sphere as a section with tabs
+  // folders: the goal's folder opens from the Goals tab, a subfolder and a note go in
   fireEvent.press(screen.getByLabelText('Все дела: Инстаграм'));
-  fireEvent.press(screen.getByText('+ Вкладка'));
-  fireEvent.changeText(screen.getByPlaceholderText(/Уход и красота/), 'Рилсы');
-  fireEvent.press(screen.getByText('Добавить'));
-  expect(screen.getByText('Рилсы · 0')).toBeTruthy();
+  expect(screen.getByText('Подпапки')).toBeTruthy();
+  fireEvent.press(screen.getByText('+ подпапка'));
+  fireEvent.changeText(screen.getByPlaceholderText('Например: Клиенты'), 'Рилсы');
+  fireEvent.press(screen.getByText('Готово'));
+  expect(screen.getByLabelText('Папка Рилсы')).toBeTruthy();
+  fireEvent.press(screen.getByText('+ запись'));
+  fireEvent.changeText(screen.getByPlaceholderText(/снять 3 рилса/), 'Идеи для шапки профиля');
+  fireEvent.press(screen.getByText('Готово'));
+  expect(screen.getByText('📝 Идеи для шапки профиля')).toBeTruthy();
+
+  // the folders home has the new default folders
+  fireEvent.press(screen.getByRole('tab', { name: /Папки/ }));
+  fireEvent.press(screen.getByRole('tab', { name: /Папки/ }));
+  expect(screen.getByLabelText('Папка Документы')).toBeTruthy();
+  expect(screen.getByLabelText('Папка Бизнес')).toBeTruthy();
+  expect(screen.getByLabelText('Папка Путешествия')).toBeTruthy();
 
   // «Личное»: week balance and the wheel
   fireEvent.press(screen.getByRole('tab', { name: /Личное/ }));

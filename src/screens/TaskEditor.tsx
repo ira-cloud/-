@@ -6,6 +6,8 @@ import { fillTemplate, MESSAGE_TEMPLATES } from '../model/templates';
 import { sendPrepared } from '../services/send';
 import { photosSupported } from '../services/photos';
 import { PhotoStrip } from '../ui/Photos';
+import { FolderPicker } from '../ui/FolderPicker';
+import { ancestry } from '../engine/tree';
 import { addDays, WEEKDAY_SHORT } from '../engine/dates';
 import { repeatLabel } from '../engine/recurrence';
 import { addTask, deleteTask, moveTask, updateTask } from '../store/actions';
@@ -14,7 +16,8 @@ import { Button, C, Chip, Chips, DatePick, Field, Input, Row, Sheet, T, TimePick
 
 export interface TaskDraft {
   task?: Task;
-  tabId?: string | null;
+  /** 'note' opens the editor as «Новая запись». */
+  kind?: TaskKind;
   sphereId?: string;
   goalId?: string | null;
   date?: string | null;
@@ -66,7 +69,6 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   const [message, setMessage] = useState('');
   const [channel, setChannel] = useState<Channel>('sms');
   const [who, setWho] = useState('');
-  const [tabId, setTabId] = useState<string | null>(null);
   const [warn, setWarn] = useState<Task['warn']>(null);
   const [photos, setPhotos] = useState<string[]>([]);
 
@@ -77,23 +79,24 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
     setTitle(t?.title ?? '');
     setSphereId(t?.sphereId ?? goal?.sphereId ?? draft.sphereId ?? data.spheres[0]?.id ?? '');
     setGoalId(t ? t.goalId : draft.goalId ?? null);
-    setDate(t ? t.date : draft.date === undefined ? today : draft.date);
+    setDate(t ? t.date : draft.kind === 'note' ? null : draft.date === undefined ? today : draft.date);
     setTimes(t?.times ?? []);
     setRepeat(t?.repeat ?? null);
     setNote(t?.note ?? '');
     setPriority(t?.priority ?? 'normal');
-    setKind(t?.kind ?? 'task');
+    setKind(t?.kind ?? draft.kind ?? 'task');
     setPhone(t?.phone ?? '');
     setMessage(t?.message ?? '');
     setChannel(t?.channel ?? 'sms');
     setWho('');
-    setTabId(t?.tabId ?? draft.tabId ?? null);
     setWarn(t?.warn ?? null);
     setPhotos(t?.photos ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
 
-  const goals = data.goals.filter((g) => g.sphereId === sphereId && !g.doneAt);
+  // goals of this folder and of the folders above it
+  const up = new Set(ancestry(data, sphereId).map((x) => x.id));
+  const goals = data.goals.filter((g) => up.has(g.sphereId) && !g.doneAt);
   const canSave = title.trim().length > 0 && !!sphereId && (!repeat || !!date) && (kind !== 'message' || message.trim().length > 0);
 
   const save = () => {
@@ -110,7 +113,6 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
       phone: (kind === 'call' || kind === 'message') && phone.trim() ? phone.trim() : null,
       message: kind === 'message' ? message.trim() : '',
       channel,
-      tabId: data.spheres.find((x) => x.id === sphereId)?.tabs.some((x) => x.id === tabId) ? tabId : null,
       warn,
       photos,
     };
@@ -119,7 +121,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   };
 
   const remove = () =>
-    confirmAction('Удалить дело?', editing?.title ?? '', 'Удалить', () => {
+    confirmAction(kind === 'note' ? 'Удалить запись?' : 'Удалить дело?', editing?.title ?? '', 'Удалить', () => {
       update((d) => deleteTask(d, editing!.id));
       onClose();
     });
@@ -132,7 +134,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   };
 
   return (
-    <Sheet visible={!!draft} title={editing ? 'Дело' : 'Новое дело'} onClose={onClose} onSave={save} canSave={canSave}>
+    <Sheet visible={!!draft} title={kind === 'note' ? (editing ? 'Запись' : 'Новая запись') : editing ? 'Дело' : 'Новое дело'} onClose={onClose} onSave={save} canSave={canSave}>
       <Field label="Что сделать">
         <Input value={title} onChangeText={setTitle} placeholder={kind === 'message' ? 'Кому и зачем: поздравить маму' : 'Например: снять 3 рилса'} autoFocus={!editing} returnKeyType="done" />
       </Field>
@@ -161,7 +163,23 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
           <Chip label="⏰ Будильник" active={kind === 'alarm'} onPress={() => { setKind('alarm'); if (!date) setDate(today); }} />
           <Chip label="📞 Звонок" active={kind === 'call'} onPress={() => setKind('call')} />
           <Chip label="✉️ Сообщение" active={kind === 'message'} onPress={() => { setKind('message'); if (!date) setDate(today); }} />
+          <Chip
+            label="📝 Запись"
+            active={kind === 'note'}
+            onPress={() => {
+              setKind('note');
+              setRepeat(null);
+              setTimes([]);
+              setGoalId(null);
+              if (!editing) setDate(null);
+            }}
+          />
         </Chips>
+        {kind === 'note' ? (
+          <Text style={T.small}>
+            Не дело, а то, что надо хранить: документ, бронь, договор, идея. Без галочки. Можно приложить фото и поставить дату, например срок действия паспорта, и тревогу заранее.
+          </Text>
+        ) : null}
         {kind === 'alarm' ? (
           <Text style={T.small}>Звенит в указанное время даже в режиме «Фокус» и повторяет через 5 и 10 минут, пока не отметишь.</Text>
         ) : null}
@@ -201,27 +219,17 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
         </Field>
       ) : null}
 
-      <Field label="Сфера">
-        <Chips>
-          {data.spheres
-            .slice()
-            .sort((a, b) => a.order - b.order)
-            .map((s) => (
-              <Chip
-                key={s.id}
-                label={`${s.emoji} ${s.name}`}
-                color={s.color}
-                active={s.id === sphereId}
-                onPress={() => {
-                  setSphereId(s.id);
-                  if (goalId && data.goals.find((g) => g.id === goalId)?.sphereId !== s.id) setGoalId(null);
-                }}
-              />
-            ))}
-        </Chips>
+      <Field label="Папка">
+        <FolderPicker
+          value={sphereId}
+          onChange={(id) => {
+            setSphereId(id);
+            if (goalId && !ancestry(data, id).some((x) => x.id === data.goals.find((g) => g.id === goalId)?.sphereId)) setGoalId(null);
+          }}
+        />
       </Field>
 
-      {goals.length ? (
+      {goals.length && kind !== 'note' ? (
         <Field label="Цель (шаг к ней)">
           <Chips>
             <Chip label="Без цели" active={!goalId} onPress={() => setGoalId(null)} />
@@ -232,25 +240,19 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
         </Field>
       ) : null}
 
-      {(data.spheres.find((x) => x.id === sphereId)?.tabs.length ?? 0) > 0 ? (
-        <Field label="Вкладка">
+      <Field label={kind === 'note' ? 'Дата (необязательно)' : 'Когда'}>
+        {kind === 'note' ? (
           <Chips>
-            <Chip label="Без вкладки" active={!tabId} onPress={() => setTabId(null)} />
-            {data.spheres
-              .find((x) => x.id === sphereId)!
-              .tabs.map((tb) => (
-                <Chip key={tb.id} label={tb.name} active={tb.id === tabId} onPress={() => setTabId(tb.id)} />
-              ))}
+            <Chip label="Без даты" active={!date} onPress={() => setDate(null)} />
+            <Chip label="Указать дату" active={!!date} onPress={() => setDate(date ?? today)} />
           </Chips>
-        </Field>
-      ) : null}
-
-      <Field label="Когда">
-        <Chips>
-          <Chip label="Сегодня" active={date === today} onPress={() => setDate(today)} />
-          <Chip label="Завтра" active={date === addDays(today, 1)} onPress={() => setDate(addDays(today, 1))} />
-          <Chip label="Когда-нибудь" active={!date} onPress={() => { setDate(null); setRepeat(null); setTimes([]); }} />
-        </Chips>
+        ) : (
+          <Chips>
+            <Chip label="Сегодня" active={date === today} onPress={() => setDate(today)} />
+            <Chip label="Завтра" active={date === addDays(today, 1)} onPress={() => setDate(addDays(today, 1))} />
+            <Chip label="Когда-нибудь" active={!date} onPress={() => { setDate(null); setRepeat(null); setTimes([]); }} />
+          </Chips>
+        )}
         {date ? (
           <Row>
             <Text style={[T.small, { marginRight: 8 }]}>{repeat ? 'Начиная с' : 'Дата'}</Text>
@@ -261,6 +263,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
 
       {date ? (
         <>
+          {kind !== 'note' ? (
           <Field label="Повтор">
             <Chips>
               {REPEATS.map((x) => (
@@ -305,6 +308,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
               </>
             ) : null}
           </Field>
+          ) : null}
 
           <Field label="⚠️ Тревога заранее">
             <Chips>
@@ -312,9 +316,12 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
                 <Chip key={w.label} label={w.label} active={JSON.stringify(w.v) === JSON.stringify(warn)} onPress={() => setWarn(w.v)} />
               ))}
             </Chips>
-            <Text style={T.small}>Например, записаться к врачу или косметологу за 2 недели.</Text>
+            <Text style={T.small}>
+              {kind === 'note' ? 'Например, продлить паспорт за месяц до даты.' : 'Например, записаться к врачу или косметологу за 2 недели.'}
+            </Text>
           </Field>
 
+          {kind !== 'note' ? (
           <Field label="Напомнить">
             <Chips>
               {times.map((t) => (
@@ -340,12 +347,13 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
               </Text>
             ) : null}
           </Field>
+          ) : null}
         </>
       ) : null}
 
       {editing ? (
         <View style={{ marginTop: 12 }}>
-          {!editing.repeat ? (
+          {!editing.repeat && editing.kind !== 'note' ? (
             <Row style={{ justifyContent: 'space-between', marginBottom: 16 }}>
               <Text style={T.body}>Сделано</Text>
               <Switch
@@ -357,7 +365,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
               />
             </Row>
           ) : null}
-          {!editing.repeat && !editing.done && editing.date ? (
+          {!editing.repeat && !editing.done && editing.date && editing.kind !== 'note' ? (
             <Button
               title="↪ Перенести на завтра"
               kind="ghost"
@@ -368,7 +376,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
               }}
             />
           ) : null}
-          <Button title="Удалить дело" kind="danger" onPress={remove} />
+          <Button title={kind === 'note' ? 'Удалить запись' : 'Удалить дело'} kind="danger" onPress={remove} />
         </View>
       ) : null}
     </Sheet>

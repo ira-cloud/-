@@ -9,17 +9,17 @@ export type WheelKey =
   | 'budget' | 'savings' | 'invest'
   | 'love' | 'family' | 'friends';
 
-/** A life area: Инстаграм, Дом, Здоровье… Works like a «раздел» in the pult: it can have tabs. */
+/** A folder: Инстаграм, Здоровье, Документы, Бизнес… Folders nest: a subfolder has parentId. */
 export interface Sphere {
   id: string;
   name: string;
   emoji: string;
   color: string;
   order: number;
-  /** Which balance-wheel sphere its tasks count toward. */
+  /** Which balance-wheel sphere its tasks count toward. Null in a subfolder = same as its parent. */
   wheel: WheelKey | null;
-  /** Tabs inside the area, e.g. «Здоровье и анализы», «Уход и красота». */
-  tabs: { id: string; name: string }[];
+  /** The folder it sits in; null = top level. */
+  parentId: string | null;
 }
 
 /** A goal measured in numbers: from point A to point B ("5 000 → 20 000 подписчиков"). */
@@ -76,8 +76,9 @@ export type Priority = 'high' | 'normal' | 'low';
  * alarm — «будильник»: звенит громко (time-sensitive), повторяет через 5 и 10 минут, пока не отмечено;
  * call  — «позвонить»: в уведомлении и виджете есть номер, нажатие открывает звонок.
  * message — «написать»: текст готов заранее; в нужное время напоминание, нажатие открывает SMS / WhatsApp с этим текстом.
+ * note  — «запись»: не дело, а то, что надо хранить: паспорт, бронь, договор. Без галочки; дата — например, срок действия.
  */
-export type TaskKind = 'task' | 'alarm' | 'call' | 'message';
+export type TaskKind = 'task' | 'alarm' | 'call' | 'message' | 'note';
 
 /** Where a prepared message goes. 'share' = any app via the iOS share sheet (Telegram, Instagram…). */
 export type Channel = 'sms' | 'whatsapp' | 'share';
@@ -97,8 +98,6 @@ export interface Task {
   /** For kind = 'message': the prepared text and where to send it. */
   message: string;
   channel: Channel;
-  /** Tab inside its sphere. */
-  tabId: string | null;
   /** Photo ids (stored separately, see services/photos). */
   photos: string[];
   /** Warn ahead of the date: "тревога за 2 недели до срока". */
@@ -136,4 +135,6 @@ export interface AppData {
   wheelHistory: { week: ISODate; scores: Record<WheelKey, number> }[];
   /** What was already sent to Apple Reminders (web version), so nothing is sent twice. */
   reminderKeys: string[];
+  /** Which default folders were already added, so deleted ones do not come back. */
+  seed: number;
 }

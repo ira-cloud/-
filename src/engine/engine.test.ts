@@ -1,3 +1,4 @@
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 import { emptyData } from '../model/defaults';
 import type { AppData, Goal, Task } from '../model/types';
 import { addMonths, toISO } from './dates';
@@ -34,7 +35,6 @@ const task = (p: Partial<Task> = {}): Task => ({
   phone: null,
   message: '',
   channel: 'sms',
-  tabId: null,
   warn: null,
   photos: [],
   moved: 0,
@@ -427,5 +427,48 @@ describe('folders', () => {
     expect(bySphere.find((x: { key: string }) => x.key === 'health').items).toHaveLength(1);
     const byGoal = folders(d, '2026-11-26', 'goals');
     expect(byGoal.map((x: { title: string }) => x.title)).toEqual(['📸 Запустить Инстаграм', 'Без цели', 'Сделано']);
+  });
+});
+
+describe('folders with subfolders', () => {
+  const { migrate } = require('../store/persist');
+  const tree = require('./tree');
+  const { deleteSphere, newFolder } = require('../store/actions');
+
+  it('turns old tabs into subfolders, moves their tasks, adds Документы/Бизнес/Путешествия once', () => {
+    const old = {
+      spheres: [{ id: 'health', name: 'Здоровье', emoji: '💚', color: '#43A047', order: 4, wheel: 'health', tabs: [{ id: 'tb1', name: 'Анализы' }] }],
+      goals: [],
+      tasks: [{ id: 't', sphereId: 'health', tabId: 'tb1', title: 'Кровь', date: null, times: [], repeat: null, done: false, doneLog: [], createdAt: '2026-11-01', goalId: null }],
+    };
+    const d = migrate(old);
+    expect(d.spheres.find((s: { id: string }) => s.id === 'tb1')).toMatchObject({ name: 'Анализы', parentId: 'health' });
+    expect(d.tasks[0].sphereId).toBe('tb1');
+    expect(tree.folderPath(d, 'tb1')).toBe('Здоровье › Анализы');
+    expect(tree.childrenOf(d, null).map((s: { name: string }) => s.name)).toEqual(['Документы', 'Бизнес', 'Путешествия', 'Здоровье']);
+    expect(tree.childrenOf(d, 'docs').map((s: { name: string }) => s.name)).toEqual(['Паспорта и визы', 'Медицина', 'Финансы и налоги', 'Дом и договоры']);
+    // deleting a default folder is not undone by the next load
+    const again = migrate({ ...d, spheres: d.spheres.filter((s: { id: string; parentId: string | null }) => s.id !== 'travel' && s.parentId !== 'travel') });
+    expect(again.spheres.some((s: { id: string }) => s.id === 'travel')).toBe(false);
+  });
+
+  it('subfolders: new, descendants, wheel inherited, no delete while not empty', () => {
+    let d = data([], []);
+    const r = newFolder(d, 'Клиенты VIP', 'biz-clients');
+    d = r.data;
+    expect(tree.folderPath(d, r.id)).toBe('Бизнес › Клиенты › Клиенты VIP');
+    expect([...tree.withDescendants(d, 'biz')]).toEqual(expect.arrayContaining(['biz', 'biz-clients', r.id]));
+    expect(tree.wheelOf(d, r.id)).toBe('partners');
+    expect(deleteSphere(d, 'biz-clients')).toBe(d);
+    expect(deleteSphere(d, r.id).spheres.some((s: { id: string }) => s.id === r.id)).toBe(false);
+  });
+
+  it('notes are kept, not done: no agenda, no urgency piles, but a heads-up before their date', () => {
+    const d = data([], [task({ id: 'p', goalId: null, sphereId: 'docs-id', title: 'Паспорт', kind: 'note', date: '2026-12-20', warn: { n: 1, u: 'm' }, createdAt: '2026-11-26' })], { eveningOn: false });
+    expect(agenda(d, '2026-12-20', '2026-11-26')).toEqual([]);
+    const { folders: piles } = require('./folders');
+    expect(piles(d, '2026-11-26', 'priority').every((f: { items: unknown[] }) => f.items.length === 0)).toBe(true);
+    const warn = planNotifications(d, NOW, { days: 7 }).find((n) => n.id.startsWith('warn:'))!;
+    expect(warn.title).toBe('⚠️ Через 1 мес.: Паспорт');
   });
 });

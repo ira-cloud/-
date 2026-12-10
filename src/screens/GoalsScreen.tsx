@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useStore } from '../store/Store';
+import { childrenOf, withDescendants } from '../engine/tree';
 import { C, Chip, Chips, Empty, Row, T } from '../ui/kit';
 import { Sticky } from '../ui/Sticky';
 import type { GoalDraft } from './GoalEditor';
@@ -16,13 +17,13 @@ export function GoalsScreen({
 }) {
   const { data, today } = useStore();
   const [showDone, setShowDone] = useState(false);
-  const spheres = data.spheres.slice().sort((a, b) => a.order - b.order);
+  const spheres = childrenOf(data, null);
   const doneCount = data.goals.filter((g) => g.doneAt).length;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
       <Text style={T.h1}>Цели</Text>
-      <Text style={[T.small, { marginBottom: 12 }]}>Сфера → цель → шаги. 📌 — цель на экране телефона. Нажми на сферу, чтобы открыть все её дела и вкладки.</Text>
+      <Text style={[T.small, { marginBottom: 12 }]}>Папка → цель → шаги. 📌 — цель на экране телефона. Нажми на название папки, чтобы открыть её.</Text>
       {doneCount ? (
         <Chips>
           <Chip label="В работе" active={!showDone} onPress={() => setShowDone(false)} />
@@ -31,7 +32,8 @@ export function GoalsScreen({
       ) : null}
 
       {spheres.map((s) => {
-        const goals = data.goals.filter((g) => g.sphereId === s.id && !!g.doneAt === showDone);
+        const ids = withDescendants(data, s.id);
+        const goals = data.goals.filter((g) => ids.has(g.sphereId) && !!g.doneAt === showDone);
         if (showDone && !goals.length) return null;
         let idx = 0;
         return (
@@ -58,7 +60,7 @@ export function GoalsScreen({
           </View>
         );
       })}
-      {!spheres.length ? <Empty text="Добавь сферы в настройках." /> : null}
+      {!spheres.length ? <Empty text="Сначала создай папку во вкладке «Папки»." /> : null}
     </ScrollView>
   );
 }
