@@ -50,11 +50,13 @@ export function folders(data: AppData, today: ISODate, mode: FolderMode): Folder
   for (const t of liveTasks(data)) {
     const due = nextDue(t, today);
     if (!t.repeat && t.done) continue;
+    // undated checklists and their points live in their folder, not in the piles
+    if (!t.date && (t.kind === 'list' || t.listId)) continue;
     open.push({ task: t, due, inDays: due ? daysBetween(today, due) : null, done: false });
   }
   const weekAgo = addDays(today, -7);
   const done: FolderItem[] = data.tasks
-    .filter((t) => t.kind !== 'note' && !t.repeat && t.done && (t.doneLog[t.doneLog.length - 1] ?? '') >= weekAgo)
+    .filter((t) => t.kind !== 'note' && t.kind !== 'list' && !t.listId && !t.repeat && t.done && (t.doneLog[t.doneLog.length - 1] ?? '') >= weekAgo)
     .map((t) => ({ task: t, due: t.doneLog[t.doneLog.length - 1] ?? null, inDays: null, done: true }))
     .sort((a, b) => (b.due ?? '').localeCompare(a.due ?? ''));
 

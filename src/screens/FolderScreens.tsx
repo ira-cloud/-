@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { lastDone, sphereOf } from '../engine/agenda';
 import { fromISO, humanDay } from '../engine/dates';
@@ -6,9 +6,11 @@ import { dueLabel, nextDue } from '../engine/folders';
 import { repeatLabel } from '../engine/recurrence';
 import { ancestry, childrenOf, withDescendants } from '../engine/tree';
 import type { AppData, Sphere, Task } from '../model/types';
-import { toggleDone } from '../store/actions';
+import { addChecklist, toggleDone } from '../store/actions';
+import { LIST_TEMPLATES } from '../model/listTemplates';
+import { Checklist } from '../ui/Checklist';
 import { useStore } from '../store/Store';
-import { C, Card, Check, Empty, Row, T } from '../ui/kit';
+import { Button, C, Card, Check, Chip, Chips, Empty, Input, Row, T } from '../ui/kit';
 import { PhotoStrip } from '../ui/Photos';
 import { Sticky } from '../ui/Sticky';
 import type { FolderDraft } from './FolderEditor';
@@ -19,8 +21,9 @@ import type { TaskDraft } from './TaskEditor';
 const counts = (data: AppData, id: string, today: string) => {
   const ids = withDescendants(data, id);
   const tasks = data.tasks.filter((t) => ids.has(t.sphereId));
-  const open = tasks.filter((t) => t.kind !== 'note' && !(t.done && !t.repeat));
+  const open = tasks.filter((t) => t.kind !== 'note' && t.kind !== 'list' && !t.listId && !(t.done && !t.repeat));
   const notes = tasks.filter((t) => t.kind === 'note');
+  const lists = tasks.filter((t) => t.kind === 'list');
   const goals = data.goals.filter((g) => ids.has(g.sphereId) && !g.doneAt);
   const dues = open.map((t) => nextDue(t, today)).filter(Boolean) as string[];
   const late = dues.filter((d) => d < today).length;
@@ -28,7 +31,7 @@ const counts = (data: AppData, id: string, today: string) => {
     .map((t) => ({ t, d: nextDue(t, today) }))
     .filter((x) => x.d)
     .sort((a, b) => a.d!.localeCompare(b.d!))[0];
-  return { open: open.length, notes: notes.length, goals: goals.length, late, next };
+  return { open: open.length, notes: notes.length, lists: lists.length, goals: goals.length, late, next };
 };
 
 const plural = (n: number, forms: [string, string, string]) => {
@@ -44,6 +47,7 @@ function FolderTile({ s, onPress, wide }: { s: Sphere; onPress: () => void; wide
   const subs = childrenOf(data, s.id).length;
   const bits = [
     c.open ? `${c.open} ${plural(c.open, ['дело', 'дела', 'дел'])}` : '',
+    c.lists ? `${c.lists} ${plural(c.lists, ['список', 'списка', 'списков'])}` : '',
     c.notes ? `${c.notes} ${plural(c.notes, ['запись', 'записи', 'записей'])}` : '',
     c.goals ? `${c.goals} ${plural(c.goals, ['цель', 'цели', 'целей'])}` : '',
   ].filter(Boolean);
@@ -191,18 +195,22 @@ export function FolderScreen({
   onNewGoal: (d: GoalDraft) => void;
   onOpenGoal: (id: string) => void;
 }) {
-  const { data, today } = useStore();
+  const { data, today, update } = useStore();
+  const [picking, setPicking] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [justMade, setJustMade] = useState<string | null>(null);
   const s = data.spheres.find((x) => x.id === folderId);
   if (!s) return <Empty text="Папка удалена." />;
   const path = ancestry(data, s.id);
   const subs = childrenOf(data, s.id);
   const goals = data.goals.filter((g) => g.sphereId === s.id && !g.doneAt);
   const tasks = data.tasks
-    .filter((t) => t.sphereId === s.id && t.kind !== 'note' && !(t.done && !t.repeat))
+    .filter((t) => t.sphereId === s.id && t.kind !== 'note' && t.kind !== 'list' && !t.listId && !(t.done && !t.repeat))
     .map((t) => ({ t, d: nextDue(t, today) }))
     .sort((a, b) => (a.d ?? '9999').localeCompare(b.d ?? '9999') || a.t.title.localeCompare(b.t.title))
     .map((x) => x.t);
   const notes = data.tasks.filter((t) => t.sphereId === s.id && t.kind === 'note').sort((a, b) => a.title.localeCompare(b.title));
+  const lists = data.tasks.filter((t) => t.sphereId === s.id && t.kind === 'list');
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
@@ -234,14 +242,64 @@ export function FolderScreen({
           ))}
         </View>
       ) : (
-        <Text style={T.small}>Подпапок нет. Например, в «Документах»: паспорта, медицина, договоры.</Text>
+        <Text style={T.small}>Пока нет.</Text>
       )}
+
+      <SectionHead title="Списки" action="+ список" onAction={() => setPicking(!picking)} />
+      {picking ? (
+        <View style={{ marginBottom: 10 }}>
+          <Text style={[T.small, { marginBottom: 6 }]}>Выбери готовый (пункты потом можно менять) или пустой:</Text>
+          <Chips>
+            {LIST_TEMPLATES.map((tpl) => (
+              <Chip
+                key={tpl.title}
+                label={`${tpl.emoji} ${tpl.title}`}
+                onPress={() => {
+                  const title = tpl.title === 'Пустой список' ? newName.trim() || 'Новый список' : tpl.title;
+                  let id = '';
+                  update((d) => {
+                    const r = addChecklist(d, s.id, title, tpl.points, today);
+                    id = r.id;
+                    return r.data;
+                  });
+                  setJustMade(id);
+                  setPicking(false);
+                  setNewName('');
+                }}
+              />
+            ))}
+          </Chips>
+          <Row>
+            <Input value={newName} onChangeText={setNewName} placeholder="Или своё название: Летняя одежда" style={{ flex: 1, marginRight: 8 }} />
+            <Button
+              title="Создать"
+              disabled={!newName.trim()}
+              onPress={() => {
+                let id = '';
+                update((d) => {
+                  const r = addChecklist(d, s.id, newName.trim(), [], today);
+                  id = r.id;
+                  return r.data;
+                });
+                setJustMade(id);
+                setPicking(false);
+                setNewName('');
+              }}
+            />
+          </Row>
+        </View>
+      ) : null}
+      {lists.length ? (
+        lists.map((l) => <Checklist key={l.id} list={l} startOpen={l.id === justMade || lists.length === 1} onEditTask={(t) => onEditTask({ task: t })} />)
+      ) : !picking ? (
+        <Text style={T.small}>Косметичка, аптечка, чемодан: пункты с галочками.</Text>
+      ) : null}
 
       <SectionHead title="Цели" action="+ цель" onAction={() => onNewGoal({ sphereId: s.id })} />
       {goals.length ? (
         goals.map((g, i) => <Sticky key={g.id} data={data} goal={g} index={i} today={today} onPress={() => onOpenGoal(g.id)} wide />)
       ) : (
-        <Text style={T.small}>Целей пока нет.</Text>
+        <Text style={T.small}>Пока нет.</Text>
       )}
 
       <SectionHead title="Дела" action="+ дело" onAction={() => onEditTask({ sphereId: s.id, date: null })} />
@@ -252,14 +310,14 @@ export function FolderScreen({
           ))}
         </Card>
       ) : (
-        <Text style={T.small}>Дел нет. Самое срочное всегда будет сверху.</Text>
+        <Text style={T.small}>Пока нет. Самое срочное всегда сверху.</Text>
       )}
 
       <SectionHead title="Записи" action="+ запись" onAction={() => onEditTask({ sphereId: s.id, kind: 'note' })} />
       {notes.length ? (
         notes.map((t) => <NoteCard key={t.id} t={t} onEdit={() => onEditTask({ task: t })} />)
       ) : (
-        <Text style={T.small}>Документы, брони, договоры, идеи: текст, фото и дата, например срок действия.</Text>
+        <Text style={T.small}>Паспорт, бронь, договор: текст, фото, дата.</Text>
       )}
     </ScrollView>
   );

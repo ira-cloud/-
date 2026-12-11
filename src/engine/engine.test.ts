@@ -37,6 +37,7 @@ const task = (p: Partial<Task> = {}): Task => ({
   channel: 'sms',
   warn: null,
   photos: [],
+  listId: null,
   moved: 0,
   date: '2026-11-26',
   times: [],
@@ -470,5 +471,36 @@ describe('folders with subfolders', () => {
     expect(piles(d, '2026-11-26', 'priority').every((f: { items: unknown[] }) => f.items.length === 0)).toBe(true);
     const warn = planNotifications(d, NOW, { days: 7 }).find((n) => n.id.startsWith('warn:'))!;
     expect(warn.title).toBe('⚠️ Через 1 мес.: Паспорт');
+  });
+});
+
+describe('checklists', () => {
+  const { addChecklist, addPoint, resetChecklist, deleteTask: del } = require('../store/actions');
+  const { folders: piles } = require('./folders');
+
+  it('a list with points: tick, untick all, delete together; undated ones stay out of the piles', () => {
+    let d = data([], []);
+    const r = addChecklist(d, 'travel-pack', 'Косметичка', ['Крем', 'SPF'], '2026-11-26');
+    d = addPoint(r.data, r.id, 'Патчи', '2026-11-26');
+    const points = d.tasks.filter((t) => t.listId === r.id);
+    expect(points.map((t) => t.title)).toEqual(['Крем', 'SPF', 'Патчи']);
+    expect(points.every((t) => t.sphereId === 'travel-pack')).toBe(true);
+    d = toggleDone(d, points[0].id, '2026-11-26');
+    d = toggleDone(d, points[1].id, '2026-11-26');
+    expect(d.tasks.filter((t) => t.listId === r.id && t.done)).toHaveLength(2);
+    d = resetChecklist(d, r.id);
+    expect(d.tasks.filter((t) => t.listId === r.id && t.done)).toHaveLength(0);
+    expect(piles(d, '2026-11-26', 'priority').every((f: { items: unknown[] }) => f.items.length === 0)).toBe(true);
+    expect(del(d, r.id).tasks).toHaveLength(0);
+  });
+
+  it('a point with its own alarm rings and shows up on its day', () => {
+    let d = data([], [], { morningOn: false, eveningOn: false });
+    const r = addChecklist(d, 'travel-pack', 'Аптечка', ['Купить пластыри'], '2026-11-26');
+    d = r.data;
+    const p = d.tasks.find((t) => t.listId === r.id)!;
+    d = { ...d, tasks: d.tasks.map((t) => (t.id === p.id ? { ...t, kind: 'alarm' as const, date: '2026-11-26', times: ['18:00'] } : t)) };
+    expect(agenda(d, '2026-11-26', '2026-11-26').map((x) => x.task.title)).toEqual(['Купить пластыри']);
+    expect(planNotifications(d, NOW, { days: 1 })[0].title).toBe('⏰ Купить пластыри');
   });
 });

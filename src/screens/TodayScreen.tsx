@@ -112,6 +112,7 @@ export function TodayScreen({ onEditTask, onOpenGoal }: { onEditTask: (d: TaskDr
                             ) : null}
                             <Text style={T.small} numberOfLines={1}>
                               {s.emoji} {goal ? goal.title : s.name}
+                              {x.task.listId ? ` · ${data.tasks.find((l) => l.id === x.task.listId)?.title ?? ''}` : ''}
                               {x.task.repeat ? ` · ${repeatLabel(x.task.repeat)}` : ''}
                               {x.moved ? ' · ↪ перенесено' : ''}
                             </Text>

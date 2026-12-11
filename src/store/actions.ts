@@ -7,7 +7,7 @@ let counter = 0;
 export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export type GoalInput = Omit<Goal, 'id' | 'createdAt' | 'doneAt' | 'start' | 'measure' | 'photos'> & Partial<Pick<Goal, 'start' | 'measure' | 'photos'>>;
-type Optional = 'note' | 'priority' | 'kind' | 'phone' | 'message' | 'channel' | 'warn' | 'photos';
+type Optional = 'note' | 'priority' | 'kind' | 'phone' | 'message' | 'channel' | 'warn' | 'photos' | 'listId';
 export type TaskInput = Omit<Task, 'id' | 'createdAt' | 'done' | 'doneLog' | 'moved' | Optional> & Partial<Pick<Task, Optional>>;
 
 export const addGoal = (d: AppData, g: GoalInput, today: ISODate): AppData => ({
@@ -29,7 +29,7 @@ export const deleteGoal = (d: AppData, id: string): AppData => ({
 
 export const addTask = (d: AppData, t: TaskInput, today: ISODate): AppData => ({
   ...d,
-  tasks: [...d.tasks, { note: '', priority: 'normal', kind: 'task', phone: null, message: '', channel: 'sms', warn: null, photos: [], ...t, id: newId('t'), createdAt: today, done: false, doneLog: [], moved: 0 }],
+  tasks: [...d.tasks, { note: '', priority: 'normal', kind: 'task', phone: null, message: '', channel: 'sms', warn: null, photos: [], listId: null, ...t, id: newId('t'), createdAt: today, done: false, doneLog: [], moved: 0 }],
 });
 
 export const updateTask = (d: AppData, id: string, patch: Partial<Task>): AppData => ({
@@ -37,7 +37,29 @@ export const updateTask = (d: AppData, id: string, patch: Partial<Task>): AppDat
   tasks: d.tasks.map((t) => (t.id === id ? { ...t, ...patch, id } : t)),
 });
 
-export const deleteTask = (d: AppData, id: string): AppData => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) });
+/** Deletes a task; a checklist goes with its points. */
+export const deleteTask = (d: AppData, id: string): AppData => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id && t.listId !== id) });
+
+/** A new checklist in a folder, optionally with first points. Returns its id. */
+export const addChecklist = (d: AppData, sphereId: string, title: string, points: string[], today: ISODate): { data: AppData; id: string } => {
+  const id = newId('l');
+  const base = { note: '', priority: 'normal' as const, phone: null, message: '', channel: 'sms' as const, warn: null, photos: [], moved: 0, date: null, times: [], repeat: null, done: false, doneLog: [], createdAt: today, goalId: null };
+  const list: Task = { ...base, id, sphereId, title, kind: 'list', listId: null };
+  const items: Task[] = points.map((p) => ({ ...base, id: newId('t'), sphereId, title: p, kind: 'task', listId: id }));
+  return { data: { ...d, tasks: [...d.tasks, list, ...items] }, id };
+};
+
+/** A point added at the end of a checklist. */
+export const addPoint = (d: AppData, listId: string, title: string, today: ISODate): AppData => {
+  const list = d.tasks.find((t) => t.id === listId);
+  return list ? addTask(d, { sphereId: list.sphereId, goalId: null, title, date: null, times: [], repeat: null, listId }, today) : d;
+};
+
+/** Untick every point (packing again for the next trip). */
+export const resetChecklist = (d: AppData, listId: string): AppData => ({
+  ...d,
+  tasks: d.tasks.map((t) => (t.listId === listId && t.done ? { ...t, done: false } : t)),
+});
 
 /** Toggle done for that day. Every done is logged with its day, which drives the goal nudges. */
 export const toggleDone = (d: AppData, id: string, day: ISODate): AppData =>

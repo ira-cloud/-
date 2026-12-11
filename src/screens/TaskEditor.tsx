@@ -116,12 +116,18 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
       warn,
       photos,
     };
-    update((d) => (editing ? updateTask(d, editing.id, fields) : addTask(d, fields, today)));
+    update((d) => {
+      const next = editing ? updateTask(d, editing.id, fields) : addTask(d, fields, today);
+      // a checklist moved to another folder takes its points along
+      return editing?.kind === 'list' && editing.sphereId !== sphereId
+        ? { ...next, tasks: next.tasks.map((t) => (t.listId === editing.id ? { ...t, sphereId } : t)) }
+        : next;
+    });
     onClose();
   };
 
   const remove = () =>
-    confirmAction(kind === 'note' ? 'Удалить запись?' : 'Удалить дело?', editing?.title ?? '', 'Удалить', () => {
+    confirmAction(kind === 'list' ? 'Удалить список вместе с пунктами?' : kind === 'note' ? 'Удалить запись?' : 'Удалить дело?', editing?.title ?? '', 'Удалить', () => {
       update((d) => deleteTask(d, editing!.id));
       onClose();
     });
@@ -134,7 +140,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
   };
 
   return (
-    <Sheet visible={!!draft} title={kind === 'note' ? (editing ? 'Запись' : 'Новая запись') : editing ? 'Дело' : 'Новое дело'} onClose={onClose} onSave={save} canSave={canSave}>
+    <Sheet visible={!!draft} title={kind === 'list' ? 'Список' : editing?.listId ? 'Пункт списка' : kind === 'note' ? (editing ? 'Запись' : 'Новая запись') : editing ? 'Дело' : 'Новое дело'} onClose={onClose} onSave={save} canSave={canSave}>
       <Field label="Что сделать">
         <Input value={title} onChangeText={setTitle} placeholder={kind === 'message' ? 'Кому и зачем: поздравить маму' : 'Например: снять 3 рилса'} autoFocus={!editing} returnKeyType="done" />
       </Field>
@@ -157,6 +163,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
         </Chips>
       </Field>
 
+      {kind !== 'list' ? (
       <Field label="Тип">
         <Chips>
           <Chip label="Дело" active={kind === 'task'} onPress={() => setKind('task')} />
@@ -187,6 +194,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
           <Input value={phone} onChangeText={setPhone} placeholder="Номер телефона" keyboardType="phone-pad" style={{ marginTop: 4 }} />
         ) : null}
       </Field>
+      ) : null}
 
       {kind === 'message' ? (
         <Field label="Сообщение">
@@ -229,7 +237,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
         />
       </Field>
 
-      {goals.length && kind !== 'note' ? (
+      {goals.length && kind !== 'note' && kind !== 'list' && !editing?.listId ? (
         <Field label="Цель (шаг к ней)">
           <Chips>
             <Chip label="Без цели" active={!goalId} onPress={() => setGoalId(null)} />
@@ -376,7 +384,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft | null; onClos
               }}
             />
           ) : null}
-          <Button title={kind === 'note' ? 'Удалить запись' : 'Удалить дело'} kind="danger" onPress={remove} />
+          <Button title={kind === 'list' ? 'Удалить список' : editing.listId ? 'Удалить пункт' : kind === 'note' ? 'Удалить запись' : 'Удалить дело'} kind="danger" onPress={remove} />
         </View>
       ) : null}
     </Sheet>

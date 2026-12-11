@@ -77,8 +77,9 @@ export type Priority = 'high' | 'normal' | 'low';
  * call  — «позвонить»: в уведомлении и виджете есть номер, нажатие открывает звонок.
  * message — «написать»: текст готов заранее; в нужное время напоминание, нажатие открывает SMS / WhatsApp с этим текстом.
  * note  — «запись»: не дело, а то, что надо хранить: паспорт, бронь, договор. Без галочки; дата — например, срок действия.
+ * list  — «список с галочками»: косметичка, аптечка, чемодан. Пункты — обычные дела с listId; у списка и у каждого пункта может быть своё напоминание.
  */
-export type TaskKind = 'task' | 'alarm' | 'call' | 'message' | 'note';
+export type TaskKind = 'task' | 'alarm' | 'call' | 'message' | 'note' | 'list';
 
 /** Where a prepared message goes. 'share' = any app via the iOS share sheet (Telegram, Instagram…). */
 export type Channel = 'sms' | 'whatsapp' | 'share';
@@ -100,6 +101,8 @@ export interface Task {
   channel: Channel;
   /** Photo ids (stored separately, see services/photos). */
   photos: string[];
+  /** A point of a checklist: the list's id. */
+  listId: string | null;
   /** Warn ahead of the date: "тревога за 2 недели до срока". */
   warn: { n: number; u: 'd' | 'w' | 'm' } | null;
   /** How many times a one-off task was moved to another day. Shown as «перенесено». */

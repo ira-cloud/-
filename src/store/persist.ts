@@ -51,6 +51,7 @@ export function migrate(raw: unknown): AppData {
           message: t.message ?? '',
           channel: t.channel ?? 'sms',
           photos: t.photos ?? [],
+          listId: t.listId ?? null,
           warn: t.warn ?? null,
           moved: t.moved ?? 0,
           times: t.times ?? [],
